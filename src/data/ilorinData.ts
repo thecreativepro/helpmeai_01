@@ -3,18 +3,22 @@ import type { DemoScenario, PostcodeRecord, ResponderAsset } from '../types/tria
 export const ILORIN_POSTCODES: PostcodeRecord[] = [
   {
     postcode: '240102-KW-ILR-114',
+    digitalPostcode: 'KW 07 A09 DB 09',
+    nipostSixDigit: '240103',
     zoneName: 'Tipper Garage',
     lga: 'Ilorin South',
     landmark: 'Tanke Tipper Garage Junction & Oke-Odo Axis',
     latitude: 8.4796,
     longitude: 4.6112,
     accessNote:
-      'Heavy okada & roadside market congestion at Tipper Garage roundabout; approach via University Road outer eastbound lane; emergency turnaround at Tanke Oke-Odo.',
+      'Heavy okada and roadside market congestion at Tipper Garage roundabout; approach via University Road outer eastbound lane; emergency turnaround at Tanke Oke-Odo.',
     ward: 'Tanke / Oke-Odo',
     roadCorridor: 'University Road',
   },
   {
     postcode: '240102-KW-ILR-121',
+    digitalPostcode: 'KW 07 A12 TC 14',
+    nipostSixDigit: '240103',
     zoneName: 'Tanke',
     lga: 'Ilorin South',
     landmark: 'Tanke Bubu / Tanke Iledu Residential Strip',
@@ -27,6 +31,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240102-KW-ILR-189',
+    digitalPostcode: 'KW 07 U04 UN 01',
+    nipostSixDigit: '240103',
     zoneName: 'University of Ilorin',
     lga: 'Ilorin South',
     landmark: 'UNILORIN Main Gate & Permanent Site Campus',
@@ -39,18 +45,22 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240102-KW-ILR-048',
+    digitalPostcode: 'KW 06 B14 EC 04',
+    nipostSixDigit: '240223',
     zoneName: 'Sabo Line',
     lga: 'Ilorin East',
     landmark: 'Residential Compound behind Sabo Line Market',
     latitude: 8.4974,
     longitude: 4.5685,
     accessNote:
-      'Tight inner residential lanes behind Sabo Line stalls; primary fire tanker must stage on Maraba–Sabo Line arterial and deploy 60m high-pressure hose line.',
+      'Tight inner residential lanes behind Sabo Line stalls; primary fire tanker must stage on Maraba-Sabo Line arterial and deploy 60m high-pressure hose line.',
     ward: 'Sabo Oke / Maraba',
-    roadCorridor: 'Maraba–Sabo Line Road',
+    roadCorridor: 'Maraba-Sabo Line Road',
   },
   {
     postcode: '240101-KW-ILR-012',
+    digitalPostcode: 'KW 08 C03 WA 12',
+    nipostSixDigit: '240001',
     zoneName: 'Post Office',
     lga: 'Ilorin West',
     landmark: 'Post Office Flyover & Central Business District',
@@ -63,6 +73,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240101-KW-ILR-027',
+    digitalPostcode: 'KW 07 C08 CH 27',
+    nipostSixDigit: '240001',
     zoneName: 'Challenge',
     lga: 'Ilorin South',
     landmark: 'Challenge Roundabout & Muritala Muhammed Way',
@@ -75,6 +87,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240101-KW-ILR-063',
+    digitalPostcode: 'KW 08 T15 TW 63',
+    nipostSixDigit: '240005',
     zoneName: 'Taiwo',
     lga: 'Ilorin West',
     landmark: 'Taiwo Isale Commercial Strip & Drainage Channel',
@@ -87,6 +101,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240102-KW-ILR-095',
+    digitalPostcode: 'KW 07 G04 SC 11',
+    nipostSixDigit: '240212',
     zoneName: 'GRA',
     lga: 'Ilorin South',
     landmark: 'Government Reserved Area & Ahmadu Bello Avenue',
@@ -99,6 +115,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240212-KW-ILR-204',
+    digitalPostcode: 'KW 06 S19 SB 04',
+    nipostSixDigit: '240001',
     zoneName: 'Sobi',
     lga: 'Ilorin East',
     landmark: 'Sobi Hill Junction & Specialist Hospital Corridor',
@@ -111,6 +129,8 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
   },
   {
     postcode: '240101-KW-ILR-003',
+    digitalPostcode: 'KW 08 M01 OJ 03',
+    nipostSixDigit: '240001',
     zoneName: 'Oja Oba',
     lga: 'Ilorin West',
     landmark: "Oja Oba Central Market & Emir's Palace Core",
@@ -120,6 +140,34 @@ export const ILORIN_POSTCODES: PostcodeRecord[] = [
       'High-density historic core with heavy pedestrian volume; dispatch motorcycle paramedic ahead of ambulance during daytime market hours.',
     ward: 'Oja Oba / Balogun',
     roadCorridor: 'Emir Road',
+  },
+  {
+    postcode: '240243-KW-ILR-076',
+    digitalPostcode: 'KW 08 D11 WB 06',
+    nipostSixDigit: '240243',
+    zoneName: 'Adewole Estate',
+    lga: 'Ilorin West',
+    landmark: 'Adewole Housing Estate & Adeta Link Road',
+    latitude: 8.4738,
+    longitude: 4.5245,
+    accessNote:
+      'Paved residential estate roads with clear numbering; enter via Adewole Gate axis off Ibrahim Taiwo Road.',
+    ward: 'Adewole',
+    roadCorridor: 'Adewole Road',
+  },
+  {
+    postcode: '240103-KW-ILR-142',
+    digitalPostcode: 'KW 07 F06 GA 18',
+    nipostSixDigit: '240103',
+    zoneName: 'Gaa Akanbi',
+    lga: 'Ilorin South',
+    landmark: 'Gaa Akanbi Junction & Offa Garage Corridor',
+    latitude: 8.4694,
+    longitude: 4.5882,
+    accessNote:
+      'Dual-lane arterial at Gaa Akanbi roundabout; watch for inter-state transit congestion near Offa Garage approach.',
+    ward: 'Akanbi IV',
+    roadCorridor: 'Offa Garage Road',
   },
 ];
 

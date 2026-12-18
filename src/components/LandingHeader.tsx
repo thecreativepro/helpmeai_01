@@ -16,7 +16,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-slate-200">
+    <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200/70 shadow-xs">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
         {/* Left: Bold wordmark with crisp civic location mark */}
         <a
@@ -25,7 +25,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         >
           <span
             aria-hidden="true"
-            className="w-7 h-7 rounded-lg bg-[#0F172A] text-white flex items-center justify-center"
+            className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white flex items-center justify-center shadow-xs"
           >
             <MapPin className="w-4 h-4 text-[#DC2626]" />
           </span>
@@ -53,7 +53,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           <button
             type="button"
             onClick={onTrySimulator}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] rounded-lg hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+            className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] rounded-lg hover:from-[#1E3A8A] hover:to-[#2563EB] transition-all shadow-xs whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
           >
             Try Live Simulator
           </button>

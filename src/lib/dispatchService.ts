@@ -164,6 +164,84 @@ function createAiClient(apiKey: string) {
   });
 }
 
+function createAudioAiClient(apiKey: string) {
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function normalizeAudioMimeType(rawMime: string): string {
+  const base = rawMime.split(';')[0].trim().toLowerCase();
+  if (base === 'audio/x-m4a' || base === 'audio/m4a') return 'audio/mp4';
+  if (base === 'audio/mpeg' || base === 'audio/mpga') return 'audio/mp3';
+  if (base === 'audio/x-wav' || base === 'audio/wave') return 'audio/wav';
+  return base || 'audio/webm';
+}
+
+export async function transcribeLiveAudioChunk(
+  body: {
+    audioBase64?: string;
+    audioMimeType?: string;
+    languageHint?: string;
+  },
+  env: DispatchEnvConfig
+): Promise<{ status: number; payload: unknown }> {
+  const { audioBase64, audioMimeType, languageHint = 'auto' } = body;
+  if (!audioBase64 || !audioMimeType) {
+    return { status: 400, payload: { error: 'Missing audio data.' } };
+  }
+  if (!env.geminiApiKey) {
+    return { status: 500, payload: { error: 'GEMINI_API_KEY not configured.' } };
+  }
+
+  const audioAi = createAudioAiClient(env.geminiApiKey);
+  const cleanMime = normalizeAudioMimeType(audioMimeType);
+  const sttHint =
+    languageHint && languageHint !== 'auto'
+      ? `The speaker is likely using ${languageHint}.`
+      : 'The speaker may use Yoruba, Nigerian Pidgin, English, or code-switching.';
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const sttRes = await Promise.race([
+      audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            mime_type: cleanMime,
+            data: audioBase64,
+          },
+          {
+            type: 'text',
+            text: `Transcribe verbatim without translating. ${sttHint} Kwara/Ilorin places: Tanke, Tipper Garage, Oke Odo, Sabo Line, Maraba, Oja Oba, Post Office, Challenge, Adewole, Taiwo Isale, Sobi, UNILORIN, UITH, Offa.`,
+          },
+        ],
+        store: false,
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('STT_TIMEOUT')), 8000);
+      }),
+    ]);
+
+    return {
+      status: 200,
+      payload: { transcript: (sttRes.output_text ?? '').trim() },
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { status: 502, payload: { error: msg, transcript: '' } };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function runTriagePipeline(
   body: {
     reportText?: string;
@@ -362,6 +440,9 @@ export async function resolveRealtimePostcode(
     latitude?: number;
     longitude?: number;
     channelLabel?: string;
+    languageHint?: string;
+    audioBase64?: string;
+    audioMimeType?: string;
     formattedAddress?: string;
     googlePostalCode?: string;
     plusCode?: string;
@@ -374,6 +455,9 @@ export async function resolveRealtimePostcode(
     latitude,
     longitude,
     channelLabel = 'Live Intake',
+    languageHint = 'auto',
+    audioBase64,
+    audioMimeType,
     formattedAddress: clientFormattedAddress,
     googlePostalCode: clientPostalCode,
     plusCode: clientPlusCode,
@@ -386,12 +470,14 @@ export async function resolveRealtimePostcode(
     typeof longitude === 'number' &&
     Number.isFinite(longitude);
 
+  const hasAudio = Boolean(audioBase64 && audioMimeType);
   const trimmedText = reportText.trim();
-  if (!trimmedText && !hasCoords) {
+  if (!trimmedText && !hasCoords && !hasAudio) {
     return {
       status: 400,
       payload: {
-        error: 'Provide an emergency report, place, or live GPS coordinates.',
+        error:
+          'Provide an emergency report, voice recording, place, or live GPS coordinates.',
       },
     };
   }
@@ -533,29 +619,57 @@ export async function resolveRealtimePostcode(
     };
   }
 
-  const resolveSchema = {
-    type: Type.OBJECT,
+  const resolveJsonSchema = {
+    type: 'object',
     properties: {
-      languageTag: { type: Type.STRING },
-      translatedSummary: { type: Type.STRING },
+      detectedLanguage: {
+        type: 'string',
+        description:
+          'Exact language detected, e.g. "Yoruba", "Nigerian Pidgin", "Yoruba + Nigerian Pidgin", "Yoruba + English", or "English".',
+      },
+      languageTag: {
+        type: 'string',
+        description:
+          'Short badge like "Yoruba → English", "Pidgin → English", "Yoruba + Pidgin → English", or "English".',
+      },
+      originalTranscript: {
+        type: 'string',
+        description:
+          'Verbatim text from the caller (if audio was given, transcribe the spoken Yoruba, Pidgin, or English faithfully; never translate inside this field).',
+      },
+      translatedSummary: {
+        type: 'string',
+        description:
+          'Accurate, natural, unambiguous clinical English translation of the emergency report (1–2 concise sentences).',
+      },
       severity: {
-        type: Type.STRING,
+        type: 'string',
         enum: ['CRITICAL', 'URGENT', 'MODERATE'],
       },
-      incidentType: { type: Type.STRING },
-      geocodeSearchQuery: { type: Type.STRING },
-      stateCode: { type: Type.STRING },
-      lgaCode: { type: Type.STRING },
-      lgaName: { type: Type.STRING },
-      nipostSixDigitPostcode: { type: Type.STRING },
-      polygonLandmark: { type: Type.STRING },
-      fallbackLatitude: { type: Type.NUMBER },
-      fallbackLongitude: { type: Type.NUMBER },
-      accessNote: { type: Type.STRING },
-      callerFirstAid: { type: Type.STRING },
+      incidentType: { type: 'string' },
+      geocodeSearchQuery: { type: 'string' },
+      stateCode: { type: 'string' },
+      lgaCode: { type: 'string' },
+      lgaName: { type: 'string' },
+      nipostSixDigitPostcode: { type: 'string' },
+      polygonLandmark: { type: 'string' },
+      fallbackLatitude: { type: 'number' },
+      fallbackLongitude: { type: 'number' },
+      accessNote: { type: 'string' },
+      callerFirstAid: {
+        type: 'string',
+        description: 'Calm, concise first-aid guidance in plain English.',
+      },
+      callerFirstAidLocalized: {
+        type: 'string',
+        description:
+          'Same calm first-aid guidance written naturally in the caller’s own language (Yoruba if Yoruba caller, Nigerian Pidgin if Pidgin caller, or English if English caller).',
+      },
     },
     required: [
+      'detectedLanguage',
       'languageTag',
+      'originalTranscript',
       'translatedSummary',
       'severity',
       'incidentType',
@@ -569,11 +683,97 @@ export async function resolveRealtimePostcode(
       'fallbackLongitude',
       'accessNote',
       'callerFirstAid',
+      'callerFirstAidLocalized',
     ],
   };
 
+  const ai = createAiClient(env.geminiApiKey);
+  const runWithTimeout = async <T>(
+    promise: Promise<T>,
+    ms: number
+  ): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`AI_TIMEOUT after ${ms}ms`)),
+            ms
+          );
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  let transcribedAudioText = '';
+  if (hasAudio && audioBase64 && audioMimeType) {
+    const audioAi = createAudioAiClient(env.geminiApiKey);
+    const cleanMime = normalizeAudioMimeType(audioMimeType);
+    const sttHint =
+      languageHint && languageHint !== 'auto'
+        ? `The speaker is likely using ${languageHint}.`
+        : 'The speaker may use Yoruba, Nigerian Pidgin, English, or code-switching between them.';
+
+    try {
+      const sttRes = await runWithTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.5-transcribe',
+          input: [
+            {
+              type: 'audio',
+              mime_type: cleanMime,
+              data: audioBase64,
+            },
+            {
+              type: 'text',
+              text: `Transcribe this emergency voice note accurately in the exact language spoken without translating. ${sttHint} Common Kwara State / Ilorin place names include Tanke, Tipper Garage, Oke Odo, Sabo Line, Maraba, Oja Oba, Post Office, Challenge, Adewole, Taiwo Isale, Fate, Gaa Akanbi, Sobi, UNILORIN, UITH, Offa.`,
+            },
+          ],
+          store: false,
+        }),
+        15000
+      );
+      transcribedAudioText = (sttRes.output_text ?? '').trim();
+    } catch (sttErr) {
+      const sttMsg = sttErr instanceof Error ? sttErr.message : String(sttErr);
+      console.error('[HELPME STT Error]:', sttMsg);
+      if (!trimmedText) {
+        return {
+          status: 502,
+          payload: {
+            error: `Audio transcription failed (${sttMsg}). Please record again or type your message.`,
+          },
+        };
+      }
+    }
+
+    if (!transcribedAudioText && !trimmedText) {
+      return {
+        status: 422,
+        payload: {
+          error:
+            'No speech was detected in your recording. Speak closer to the microphone for at least 2 seconds and try again.',
+        },
+      };
+    }
+  }
+
+  const effectiveReportText =
+    transcribedAudioText && trimmedText
+      ? `${transcribedAudioText} (Additional note: ${trimmedText})`
+      : transcribedAudioText || trimmedText;
+
+  const hintText =
+    languageHint && languageHint !== 'auto'
+      ? `Caller language hint: ${languageHint}.`
+      : 'Detect language automatically (Yoruba, Nigerian Pidgin, mixed code-switching, or English).';
+
   const promptContext = hasCoords
-    ? `Live Coordinates: ${latitude}, ${longitude}.
+    ? `${hintText}
+Live Coordinates: ${latitude}, ${longitude}.
 Geocoded Address: ${
         geoInfo?.formattedAddress ||
         clientFormattedAddress ||
@@ -582,19 +782,56 @@ Geocoded Address: ${
 Postal Hint: ${geoInfo?.postalCode || clientPostalCode || 'Unknown'}.
 LGA Hint: ${geoInfo?.lgaHint || 'Unknown'}.
 Caller Report: "${
-        trimmedText || 'Emergency dispatch pin placed at this location.'
+        effectiveReportText || 'Emergency dispatch pin placed at this location.'
       }".`
-    : `Caller Report: "${trimmedText}".
+    : `${hintText}
+Caller Report: "${effectiveReportText}".
 Default region: Ilorin, Kwara State, Nigeria unless another Nigerian city/state is explicitly named.`;
 
-  const sysPrompt = `You are HELPME AI's concise Nigerian NIPOST postcode & emergency triage engine.
-Keep translatedSummary, accessNote, and callerFirstAid crisp and short (1 sentence each).
-Reference facts for Kwara State & Ilorin NIPOST postcodes:
-- Kwara State code: "KW". Official alphabetical LGA codes: 01 Asa, 02 Baruten, 03 Edu, 04 Ekiti, 05 Ifelodun, 06 Ilorin East, 07 Ilorin South, 08 Ilorin West, 09 Irepodun, 10 Isin, 11 Kaiama, 12 Moro, 13 Offa, 14 Oke-Ero, 15 Oyun, 16 Patigi.
-- Verified NIPOST 6-digit postcodes in Ilorin:
+  const sysPrompt = `You are HELPME AI's fluent multilingual Nigerian emergency translator (Yoruba, Nigerian Pidgin, code-switched Yoruba/Pidgin/English), triage engine, and NIPOST postcode resolver.
+
+CRITICAL MULTILINGUAL RULES (YORUBA & NIGERIAN PIDGIN):
+- Be 100% fluent in everyday **Yoruba** (both with AND without tonal marks/diacritics, e.g. Ilorin/Oyo dialect and informal SMS spelling) and **Nigerian Pidgin**.
+- Note: voice notes may contain slight speech-to-text phonetic spelling errors for Ilorin places (e.g. "Tonge" -> "Tanke", "Oldham" -> "Ilorin", "Ojaoba" -> "Oja Oba", "Sabo line" -> "Sabo Line"). Correct obvious Kwara place-name typos intelligently.
+- Copy the caller's spoken/typed words faithfully into originalTranscript (do not translate inside originalTranscript).
+- Never copy Yoruba or Pidgin verbatim into translatedSummary—always produce clear, accurate clinical English.
+- Always write callerFirstAidLocalized in natural, respectful, easy-to-follow **Yoruba** (with standard diacritics where helpful) when the caller uses Yoruba, or natural **Nigerian Pidgin** when the caller uses Pidgin, or clear English otherwise.
+- Common Yoruba emergency expressions (with/without diacritics):
+  - "e gba wa" / "ẹ gbà wá" / "gbawa" = help/save us
+  - "ina ti jo" / "iná ti jó" / "ina n jo" = fire is burning / fire outbreak
+  - "eefi" / "èéfí" = heavy smoke
+  - "aboyun" / "aloyun" / "oyun" = pregnant woman / pregnancy
+  - "eje n da" / "ẹ̀jẹ̀ ń dà" / "eje n san" = bleeding heavily
+  - "ijamba oko" / "ìjàmbá ọkọ̀" / "oko ti gbá" = road traffic accident / car crash
+  - "okada" / "alokada" = commercial motorcycle
+  - "awon eniyan wa ninu oko" / "won ti mo ninu" = people are trapped inside the vehicle
+  - "orimi" / "ara n ni" / "ko le mi" / "ko le s'emi" = cannot breathe / gasping
+  - "o ti daku" / "ó ti dákú" / "subu lule" = collapsed / fainted / unconscious
+  - "ole" / "olosa" / "jagidijagan" = armed robbery / attack / violence
+  - "omo" / "omode" = child / infant
+  - "ile" = house / compound; "oja" = market; "titi" = road; "legbe" / "nitosi" / "niwaju" = beside / near / in front of; "lehin" = behind
+  - "omi n ya" / "agbara omi" / "ekun omi" = flooding / rising water
+- Common Nigerian Pidgin emergency expressions:
+  - "abeg help us" / "e don happen" / "wahala don burst" = please help / emergency occurred
+  - "jam" / "bash" / "hit" / "knock" = struck / collided with
+  - "bleed plenty" / "blood dey comot" = severe bleeding / hemorrhage
+  - "belle" / "get belle" / "pregnant woman" = pregnant
+  - "faint" / "slump" / "no dey move" / "no gree wake" = collapsed / unresponsive
+  - "no fit breathe" / "chest dey pain am" = difficulty breathing / chest pain
+  - "don catch fire" / "fire dey burn" / "smoke full everywhere" = active fire outbreak
+  - "trapped" / "jam inside moto" / "dem no fit comot" = occupants trapped in vehicle
+  - "pikin" = child; "mama" = older woman / mother; "baba" = older man / father; "person don kpai" = possible fatality
+  - "near" / "for back of" / "for front of" / "inside junction" = landmark preposition
+  - "gutter block" / "water dey full street" = blocked drainage / flooding
+  - "thief" / "armed robber" / "bad boys" / "gunshot" = security / violent trauma
+- Preserve exact place names, junctions, estates, markets, and landmarks (e.g., Tanke, Tipper Garage, Sabo Line, Maraba, Oja Oba, Post Office, Challenge, Adewole, Taiwo, Fate, Sobi, G.R.A., UNILORIN, Offa) in geocodeSearchQuery and polygonLandmark.
+
+NIPOST KWARA STATE POSTCODE REFERENCE:
+- Kwara State code: "KW". Official LGA codes: 01 Asa, 02 Baruten, 03 Edu, 04 Ekiti, 05 Ifelodun, 06 Ilorin East, 07 Ilorin South, 08 Ilorin West, 09 Irepodun, 10 Isin, 11 Kaiama, 12 Moro, 13 Offa, 14 Oke-Ero, 15 Oyun, 16 Patigi.
+- Verified NIPOST 6-digit codes in Ilorin:
   - Tanke, Fate, Gaa Akanbi (Ilorin South, 07): 240103
   - Sabo Line, Maraba, Murtala Muhammed Way (Ilorin East, 06): 240223
-  - Ilorin Post Office / GPO / Challenge / Oja Oba (Ilorin West, 08): 240001
+  - Post Office / GPO / Challenge / Oja Oba (Ilorin West, 08): 240001
   - G.R.A. Ilorin (Ilorin South, 07): 240212
   - Adewole Estate (Ilorin West, 08): 240243
   - Taiwo Road (Ilorin West, 08): 240005
@@ -603,20 +840,77 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
 - If outside Kwara, return the accurate 2-letter Nigerian state code, 2-digit LGA code, and real NIPOST 6-digit code.
 - Return geocodeSearchQuery formatted for Nigeria geocoding (e.g., "Tanke Tipper Garage, Ilorin, Kwara State, Nigeria").`;
 
-  const ai = createAiClient(env.geminiApiKey);
-  const aiResponse = await ai.models.generateContent({
-    model: 'gemini-3.1-flash-lite',
-    contents: promptContext,
-    config: {
-      systemInstruction: sysPrompt,
-      responseMimeType: 'application/json',
-      responseSchema: resolveSchema,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+  const interactionInput: Array<{ type: 'text'; text: string }> = [
+    {
+      type: 'text',
+      text: promptContext,
     },
-  });
+  ];
 
-  const resolved = JSON.parse((aiResponse.text ?? '{}').trim()) as {
+  const modelsToTry = [
+    { model: 'gemini-4-hydrogen', thinkingLevel: 'low' as const },
+    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' as const },
+  ];
+
+  const attemptTimeoutMs = 12000;
+
+  let rawJsonText = '';
+  let lastAiErr: unknown = null;
+
+  for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
+    const candidate = modelsToTry[attempt];
+    try {
+      const interaction = await runWithTimeout(
+        ai.interactions.create({
+          model: candidate.model,
+          input: interactionInput,
+          system_instruction: sysPrompt,
+          store: false,
+          generation_config: {
+            thinking_level: candidate.thinkingLevel,
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: resolveJsonSchema,
+          },
+        }),
+        attemptTimeoutMs
+      );
+      rawJsonText = (interaction.output_text ?? '').trim();
+      if (rawJsonText) break;
+      lastAiErr = new Error(`Empty response from ${candidate.model}`);
+    } catch (err) {
+      lastAiErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isPermanentClientErr =
+        msg.includes('INVALID_ARGUMENT') ||
+        msg.includes('API_KEY_INVALID') ||
+        msg.includes('PERMISSION_DENIED') ||
+        /\b(400|401|403)\b/.test(msg);
+      const isRetryable =
+        !isPermanentClientErr &&
+        (msg.includes('AI_TIMEOUT') ||
+          msg.includes('DEADLINE_EXCEEDED') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('RESOURCE_EXHAUSTED') ||
+          /\b(404|429|500|502|503|504)\b/.test(msg));
+
+      if (!isRetryable || attempt === modelsToTry.length - 1) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+
+  if (!rawJsonText) {
+    throw lastAiErr ?? new Error('Unable to translate emergency report.');
+  }
+
+  const resolved = JSON.parse(rawJsonText) as {
+    detectedLanguage: string;
     languageTag: string;
+    originalTranscript: string;
     translatedSummary: string;
     severity: 'CRITICAL' | 'URGENT' | 'MODERATE';
     incidentType: string;
@@ -630,10 +924,15 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
     fallbackLongitude: number;
     accessNote: string;
     callerFirstAid: string;
+    callerFirstAidLocalized: string;
   };
 
-  let finalLat = hasCoords ? (geoInfo?.lat ?? latitude!) : resolved.fallbackLatitude;
-  let finalLon = hasCoords ? (geoInfo?.lng ?? longitude!) : resolved.fallbackLongitude;
+  let finalLat = hasCoords
+    ? (geoInfo?.lat ?? latitude!)
+    : resolved.fallbackLatitude;
+  let finalLon = hasCoords
+    ? (geoInfo?.lng ?? longitude!)
+    : resolved.fallbackLongitude;
   let resolutionSource = hasCoords
     ? geoInfo?.source === 'Google Maps'
       ? 'Google Maps + NIPOST'
@@ -769,11 +1068,12 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
       ? geoInfo.postalCode
       : resolved.nipostSixDigitPostcode;
 
-  const lowerSummary = `${trimmedText} ${resolved.incidentType}`.toLowerCase();
+  const lowerSummary = `${trimmedText} ${resolved.translatedSummary} ${resolved.incidentType}`.toLowerCase();
   const isFire =
     lowerSummary.includes('fire') ||
     lowerSummary.includes('smoke') ||
-    lowerSummary.includes('burn');
+    lowerSummary.includes('burn') ||
+    lowerSummary.includes('flame');
   const eligibleUnits = ILORIN_RESPONDER_ASSETS.filter((u) => {
     if (isFire) return u.category === 'Fire Service';
     return u.category === 'Hospital' || u.category === 'Ambulance Bay';
@@ -802,14 +1102,27 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
     resolved.lgaName
   }. ACCESS: ${resolved.accessNote} Unit: ${matchedUnitName}. ETA ${etaMinutes}m.`;
 
+  const finalTranscript =
+    transcribedAudioText || resolved.originalTranscript || trimmedText;
+
+  const displayRaw = hasAudio
+    ? `“${(finalTranscript || 'Voice note received').replace(/^["“]|["”]$/g, '')}”`
+    : trimmedText
+      ? `“${trimmedText}”`
+      : `Map Pin (${finalLat.toFixed(4)}°, ${finalLon.toFixed(4)}°)`;
+
   return {
     status: 200,
     payload: {
-      channelLabel: hasCoords ? 'Live Map / GPS' : channelLabel,
+      channelLabel: hasAudio
+        ? `${resolved.detectedLanguage} Voice`
+        : hasCoords
+          ? 'Live Map / GPS'
+          : channelLabel,
+      detectedLanguage: resolved.detectedLanguage,
       languageTag: resolved.languageTag,
-      rawInput: trimmedText
-        ? `“${trimmedText}”`
-        : `Map Pin (${finalLat.toFixed(4)}°, ${finalLon.toFixed(4)}°)`,
+      rawInput: displayRaw,
+      originalTranscript: finalTranscript,
       translatedSummary: resolved.translatedSummary,
       severity: resolved.severity,
       incidentType: resolved.incidentType,
@@ -833,6 +1146,7 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
       distanceKm,
       responderSms,
       callerFirstAid: resolved.callerFirstAid,
+      callerFirstAidLocalized: resolved.callerFirstAidLocalized,
       resolutionSource,
       mapsQuotaExceeded,
       resolvedAt: new Date().toISOString(),

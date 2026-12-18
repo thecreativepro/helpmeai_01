@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import {
   resolveRealtimePostcode,
   runTriagePipeline,
+  transcribeLiveAudioChunk,
 } from './src/lib/dispatchService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -60,6 +61,20 @@ async function createServer() {
         err instanceof Error ? err.message : 'Unable to resolve live postcode';
       console.error('[HELPME Resolve Postcode Error]:', message);
       return res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/transcribe-live', async (req, res) => {
+    try {
+      const result = await transcribeLiveAudioChunk(
+        req.body ?? {},
+        getEnvConfig()
+      );
+      return res.status(result.status).json(result.payload);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Live transcription failed';
+      return res.status(500).json({ error: message, transcript: '' });
     }
   });
 

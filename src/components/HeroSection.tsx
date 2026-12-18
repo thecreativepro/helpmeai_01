@@ -17,8 +17,24 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onLaunchSimulator,
 }) => {
   return (
-    <section className="bg-[#F8FAFC] border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+    <section className="relative overflow-hidden bg-hero-mesh border-b border-slate-200/70">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-coord-grid"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-blue-500/20 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-10 -right-24 w-[28rem] h-[28rem] rounded-full bg-emerald-400/20 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[30rem] h-56 rounded-full bg-rose-400/12 blur-3xl"
+      />
+      <div className="relative max-w-7xl mx-auto px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         {/* Left: Concise Value Proposition & CTAs */}
         <div className="lg:col-span-7 flex flex-col items-start">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
@@ -46,7 +62,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               textWrap: 'balance',
             }}
           >
-            Find callers in seconds—not 20 minutes.
+            Find callers in{' '}
+            <span className="bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#059669] bg-clip-text text-transparent">
+              seconds—
+            </span>
+            not 20 minutes.
           </h1>
 
           <p className="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
@@ -59,7 +79,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <button
               type="button"
               onClick={onLaunchSimulator}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#DC2626] rounded-lg hover:bg-red-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
+              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#DC2626] to-[#B91C1C] rounded-lg hover:from-[#B91C1C] hover:to-[#991B1B] transition-all shadow-md shadow-red-600/20 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
             >
               Launch Dispatch Map
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -77,7 +97,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
         {/* Right: Compact Live-Preview Card */}
         <div className="lg:col-span-5">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-white/90 backdrop-blur-md border border-white/80 rounded-2xl shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 overflow-hidden">
             <div className="relative aspect-video bg-slate-900 overflow-hidden">
               <SafeImage
                 src="/src/assets/images/hero_kwara_dispatch_1797597545360.jpg"
@@ -139,7 +159,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={onLaunchSimulator}
-                className="w-full px-3.5 py-3 rounded-lg bg-[#0F172A] hover:bg-[#1E3A8A] transition-colors text-white flex items-center justify-between gap-3 text-left"
+                className="w-full px-3.5 py-3 rounded-lg bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] hover:from-[#1E3A8A] hover:to-[#2563EB] transition-all shadow-sm text-white flex items-center justify-between gap-3 text-left"
               >
                 <span className="text-xs font-semibold truncate">
                   Tanke Amb → UITH · Open Map

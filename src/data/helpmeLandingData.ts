@@ -2,6 +2,7 @@ export interface SimulatorScenario {
   id: 'tanke-maternal' | 'sabo-fire' | 'post-office-rta';
   tabTitle: string;
   channelLabel: string;
+  detectedLanguage?: string;
   languageTag: string;
   rawInput: string;
   translatedSummary: string;
@@ -26,6 +27,7 @@ export interface SimulatorScenario {
   distanceKm: number;
   responderSms: string;
   callerFirstAid: string;
+  callerFirstAidLocalized?: string;
 }
 
 export const SIMULATOR_SCENARIOS: SimulatorScenario[] = [
@@ -33,7 +35,8 @@ export const SIMULATOR_SCENARIOS: SimulatorScenario[] = [
     id: 'tanke-maternal',
     tabTitle: 'Tanke Maternal Trauma',
     channelLabel: 'Pidgin Voice · 00:09',
-    languageTag: 'Pidgin → Clinical English',
+    detectedLanguage: 'Nigerian Pidgin',
+    languageTag: 'Pidgin → English',
     rawInput:
       '“Abeg help us! Okada jam pregnant woman near Tanke Tipper Garage, she dey bleed plenty!”',
     translatedSummary:
@@ -60,12 +63,15 @@ export const SIMULATOR_SCENARIOS: SimulatorScenario[] = [
       'HELPME-CAD [CRITICAL] MATERNAL TRAUMA | KW 07 A09 DB 09 | NIPOST 240103 (8.4796N, 4.6112E) | Tanke Tipper Garage, Ilorin South. ACCESS: Stage on eastbound University Rd. Unit: Tanke Amb -> UITH. ETA 4m.',
     callerFirstAid:
       'Unit is 4 mins away. Do not lift her. Lay her on her left side and press a clean cloth gently on bleeding.',
+    callerFirstAidLocalized:
+      'Ambulance go reach in 4 mins. Abeg no lift am up. Make she lie down for her left side, use clean cloth hold di place wey blood dey comot gently.',
   },
   {
     id: 'sabo-fire',
     tabTitle: 'Sabo Line Fire Outbreak',
     channelLabel: 'Yoruba / English WhatsApp',
-    languageTag: 'Yoruba → Clinical English',
+    detectedLanguage: 'Yoruba + English',
+    languageTag: 'Yoruba → English',
     rawInput:
       '“E gba wa o! Ina ti gba residential compound behind Sabo Line market, heavy smoke everywhere!”',
     translatedSummary:
@@ -92,11 +98,14 @@ export const SIMULATOR_SCENARIOS: SimulatorScenario[] = [
       'HELPME-CAD [CRITICAL] STRUCTURE FIRE | KW 06 B14 EC 04 | NIPOST 240223 (8.4974N, 4.5685E) | Behind Sabo Line Market, Ilorin East. ACCESS: Stage on Maraba-Sabo road; 60m hose needed. ETA 6m.',
     callerFirstAid:
       'Fire Service is 6 mins away. Evacuate everyone outdoors, stay low under smoke, and do not re-enter.',
+    callerFirstAidLocalized:
+      'Àwọn òṣìṣẹ́ paná-paná ń bọ̀ láàrin ìṣẹ́jú mẹ́fà. Ẹ mú gbogbo ènìyàn jáde síta, ẹ tẹ̀ sẹ́bàá èéfí, ẹ má sì padà wọlé.',
   },
   {
     id: 'post-office-rta',
     tabTitle: 'Post Office Flyover RTA',
     channelLabel: 'SMS / USSD',
+    detectedLanguage: 'English',
     languageTag: 'English SMS → Dispatch',
     rawInput:
       '“Multiple car crash on Post Office flyover heading toward Challenge, two people trapped inside.”',

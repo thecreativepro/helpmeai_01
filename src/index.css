@@ -8,13 +8,72 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
+    background-color: #EEF2FF;
     color: #0F172A;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.bg-hero-mesh {
+  background-color: #F4F7FC;
+  background-image:
+    radial-gradient(60% 70% at 12% 18%, rgba(30, 58, 138, 0.22) 0%, rgba(59, 130, 246, 0.08) 42%, transparent 72%),
+    radial-gradient(52% 62% at 88% 22%, rgba(5, 150, 105, 0.22) 0%, rgba(16, 185, 129, 0.08) 44%, transparent 74%),
+    radial-gradient(45% 55% at 52% 95%, rgba(220, 38, 38, 0.1) 0%, transparent 65%),
+    linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 45%, #ECFDF5 100%);
+}
+
+.bg-section-pearl {
+  background-color: #FFFFFF;
+  background-image:
+    radial-gradient(48% 60% at 92% 10%, rgba(37, 99, 235, 0.09) 0%, transparent 68%),
+    radial-gradient(42% 55% at 8% 92%, rgba(5, 150, 105, 0.09) 0%, transparent 66%),
+    linear-gradient(180deg, #FFFFFF 0%, #F4F7FD 100%);
+}
+
+.bg-section-mist {
+  background-color: #EFF4FB;
+  background-image:
+    radial-gradient(55% 65% at 15% 20%, rgba(30, 58, 138, 0.14) 0%, transparent 68%),
+    radial-gradient(50% 60% at 85% 80%, rgba(5, 150, 105, 0.15) 0%, transparent 68%),
+    linear-gradient(135deg, #E8F0FE 0%, #F8FAFC 52%, #E6F8F1 100%);
+}
+
+.bg-simulator-glow {
+  background-color: #EBF1FA;
+  background-image:
+    radial-gradient(58% 60% at 18% 12%, rgba(30, 58, 138, 0.2) 0%, rgba(59, 130, 246, 0.07) 45%, transparent 72%),
+    radial-gradient(52% 58% at 86% 18%, rgba(5, 150, 105, 0.2) 0%, rgba(16, 185, 129, 0.06) 45%, transparent 72%),
+    radial-gradient(46% 52% at 50% 96%, rgba(99, 102, 241, 0.14) 0%, transparent 70%),
+    linear-gradient(160deg, #E6EEFC 0%, #F5F8FD 48%, #E4F6EE 100%);
+}
+
+.bg-navy-aurora {
+  background-color: #0F172A;
+  background-image:
+    radial-gradient(52% 85% at 12% 20%, rgba(37, 99, 235, 0.42) 0%, transparent 65%),
+    radial-gradient(48% 80% at 88% 75%, rgba(5, 150, 105, 0.34) 0%, transparent 65%),
+    radial-gradient(38% 65% at 58% 12%, rgba(220, 38, 38, 0.22) 0%, transparent 62%),
+    linear-gradient(125deg, #0B1224 0%, #172B59 48%, #0B2A2B 100%);
+}
+
+.bg-coord-grid {
+  background-image:
+    linear-gradient(to right, rgba(30, 58, 138, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 58, 138, 0.06) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 40%, transparent 100%);
+}
+
+.bg-coord-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 90% at 50% 50%, #000 35%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

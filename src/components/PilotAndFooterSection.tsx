@@ -48,7 +48,7 @@ export const PilotAndFooterSection: React.FC<PilotAndFooterSectionProps> = ({
       {/* 7. Compact Kwara Pilot Roadmap */}
       <section
         id="pilot-plan"
-        className="scroll-mt-16 bg-white border-b border-slate-200"
+        className="scroll-mt-16 bg-section-pearl border-b border-slate-200/70"
       >
         <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -69,7 +69,7 @@ export const PilotAndFooterSection: React.FC<PilotAndFooterSectionProps> = ({
             {PILOT_PHASES.map((phase) => (
               <article
                 key={phase.phase}
-                className="p-5 rounded-xl bg-[#F8FAFC] border border-slate-200 flex flex-col gap-2"
+                className="p-5 rounded-xl bg-white/85 backdrop-blur-xs border border-slate-200/80 shadow-sm flex flex-col gap-2"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-mono font-semibold text-[#1E3A8A]">
@@ -93,7 +93,7 @@ export const PilotAndFooterSection: React.FC<PilotAndFooterSectionProps> = ({
           </div>
 
           {/* Compact Partner Strip */}
-          <div className="mt-6 rounded-xl border border-slate-200 bg-[#F8FAFC] overflow-hidden grid grid-cols-1 md:grid-cols-12 items-center">
+          <div className="mt-6 rounded-xl border border-slate-200/80 bg-gradient-to-r from-white/95 via-[#F4F7FE]/95 to-[#ECFDF5]/90 shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12 items-center">
             <div className="md:col-span-8 p-5 flex flex-col gap-1.5">
               <p className="text-sm font-bold text-[#0F172A]">
                 Pre-alerting Kwara trauma bays before arrival.
@@ -115,9 +115,21 @@ export const PilotAndFooterSection: React.FC<PilotAndFooterSectionProps> = ({
         </div>
       </section>
 
-      {/* 8. Compact Navy CTA Banner */}
-      <section className="bg-[#0F172A] text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12 lg:py-14">
+      {/* 8. Rich Navy Aurora CTA Banner */}
+      <section className="relative overflow-hidden bg-navy-aurora text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-coord-grid-dark"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 left-12 w-72 h-72 rounded-full bg-blue-500/25 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-12 w-72 h-72 rounded-full bg-emerald-400/22 blur-3xl"
+        />
+        <div className="relative max-w-7xl mx-auto px-6 py-12 lg:py-14">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div>
               <p className="font-mono text-xs text-emerald-400">
@@ -235,7 +247,7 @@ export const PilotAndFooterSection: React.FC<PilotAndFooterSectionProps> = ({
       </section>
 
       {/* Minimal Footer */}
-      <footer className="bg-white border-t border-slate-200">
+      <footer className="bg-gradient-to-r from-white via-[#F4F7FE] to-white border-t border-slate-200/80">
         <div className="max-w-7xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
           <div className="flex items-center gap-2 font-semibold text-[#0F172A]">
             <MapPin className="w-3.5 h-3.5 text-[#DC2626]" aria-hidden="true" />

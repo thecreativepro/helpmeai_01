@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
   Crosshair,
   ExternalLink,
@@ -15,6 +16,8 @@ import {
   ShieldAlert,
   Square,
   Truck,
+  Upload,
+  X,
 } from 'lucide-react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
@@ -143,16 +146,26 @@ function buildLocalFallbackScenario(
     lower.includes('fire') ||
     lower.includes('smoke') ||
     lower.includes('burn') ||
+    lower.includes('ina') ||
+    lower.includes('eefi') ||
     lower.includes('sabo');
   const isRta =
     lower.includes('car') ||
     lower.includes('crash') ||
     lower.includes('flyover') ||
     lower.includes('post office') ||
-    lower.includes('challenge');
+    lower.includes('challenge') ||
+    lower.includes('ijamba') ||
+    lower.includes('moto') ||
+    lower.includes('bash');
   const isMaternal =
     lower.includes('pregnant') ||
+    lower.includes('aboyun') ||
+    lower.includes('aloyun') ||
+    lower.includes('belle') ||
     lower.includes('bleed') ||
+    lower.includes('eje') ||
+    lower.includes('blood') ||
     lower.includes('okada') ||
     lower.includes('tanke');
 
@@ -243,28 +256,6 @@ function buildLocalFallbackScenario(
   };
 }
 
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  0: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 export const InteractiveMiniSimulator: React.FC<
   InteractiveMiniSimulatorProps
 > = ({
@@ -277,6 +268,9 @@ export const InteractiveMiniSimulator: React.FC<
   const [revealedStage, setRevealedStage] = useState<number>(4);
   const [copiedSms, setCopiedSms] = useState(false);
   const [customInput, setCustomInput] = useState('');
+  const [languageHint, setLanguageHint] = useState<
+    'auto' | 'Yoruba' | 'Nigerian Pidgin' | 'English'
+  >('auto');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [customScenario, setCustomScenario] =
     useState<SimulatorScenario | null>(null);
@@ -286,10 +280,35 @@ export const InteractiveMiniSimulator: React.FC<
   } | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [isResolvingLive, setIsResolvingLive] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [voiceNoteStatus, setVoiceNoteStatus] = useState<string | null>(null);
+  const [voiceStatusTone, setVoiceStatusTone] = useState<
+    'info' | 'success' | 'error'
+  >('info');
+  const [transcriptFlash, setTranscriptFlash] = useState(false);
 
   const timersRef = useRef<number[]>([]);
-  const speechRef = useRef<SpeechRecognitionLike | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const recordTimerRef = useRef<number | null>(null);
+  const peakLevelRef = useRef<number>(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const baseInputBeforeRecordRef = useRef<string>('');
+  const recognitionRef = useRef<{
+    stop: () => void;
+    abort: () => void;
+  } | null>(null);
+  const livePollIntervalRef = useRef<number | null>(null);
+  const livePollInFlightRef = useRef<boolean>(false);
+  const livePollAbortRef = useRef<AbortController | null>(null);
+  const browserSttGotTextRef = useRef<boolean>(false);
+  const lastPolledBytesRef = useRef<number>(0);
+  const sessionCompletedRef = useRef<boolean>(false);
 
   const presetScenario =
     SIMULATOR_SCENARIOS.find((s) => s.id === activeScenarioId) ??
@@ -328,15 +347,90 @@ export const InteractiveMiniSimulator: React.FC<
     };
   }, [activeScenarioId, replayTrigger]);
 
+  const stopLiveTranscription = useCallback(() => {
+    if (livePollIntervalRef.current !== null) {
+      window.clearInterval(livePollIntervalRef.current);
+      livePollIntervalRef.current = null;
+    }
+    if (livePollAbortRef.current) {
+      livePollAbortRef.current.abort();
+      livePollAbortRef.current = null;
+    }
+    livePollInFlightRef.current = false;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+  }, []);
+
+  const stopAudioMeter = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    setAudioLevel(0);
+  }, []);
+
+  const playTranscriptCompleteChime = useCallback(() => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [587.33, 880]; // D5 -> A5 gentle rising chime
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.06, now + idx * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.26);
+      });
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 650);
+    } catch {
+      // Non-blocking: visual confirmation still displays
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+      stopLiveTranscription();
+      stopAudioMeter();
       try {
-        speechRef.current?.stop();
+        if (mediaRecorderRef.current?.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
       } catch {
         // Ignore cleanup stop errors
       }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [stopAudioMeter, stopLiveTranscription]);
 
   const resolveRealtimePostcode = useCallback(
     async (payload: {
@@ -344,13 +438,21 @@ export const InteractiveMiniSimulator: React.FC<
       latitude?: number;
       longitude?: number;
       channelLabel?: string;
+      languageHint?: string;
+      audioBase64?: string;
+      audioMimeType?: string;
       formattedAddress?: string;
       googlePostalCode?: string;
       plusCode?: string;
       placeId?: string;
     }) => {
       setIsResolvingLive(true);
-      setVoiceNoteStatus(null);
+      setVoiceStatusTone('info');
+      setVoiceNoteStatus(
+        payload.audioBase64
+          ? 'Transcribing & translating voice note…'
+          : null
+      );
       setRouteMetrics(null);
       setShowSuggestions(false);
       clearTimers();
@@ -360,7 +462,10 @@ export const InteractiveMiniSimulator: React.FC<
         const response = await fetch('/api/resolve-postcode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            languageHint: payload.languageHint ?? languageHint,
+          }),
         });
 
         const data = await response.json();
@@ -375,6 +480,7 @@ export const InteractiveMiniSimulator: React.FC<
           id: 'tanke-maternal',
           tabTitle: 'Live Resolved Dispatch',
           channelLabel: data.channelLabel || 'Live Intake',
+          detectedLanguage: data.detectedLanguage,
           languageTag: data.languageTag || 'Verified Dispatch',
           rawInput: data.rawInput,
           translatedSummary: data.translatedSummary,
@@ -399,10 +505,37 @@ export const InteractiveMiniSimulator: React.FC<
           distanceKm: data.distanceKm ?? 3.1,
           responderSms: data.responderSms,
           callerFirstAid: data.callerFirstAid,
+          callerFirstAidLocalized: data.callerFirstAidLocalized,
         };
 
         setCustomScenario(liveScenario);
+        if (payload.audioBase64) {
+          if (data.originalTranscript) {
+            const cleanFinal = String(data.originalTranscript)
+              .replace(/^["“]|["”]$/g, '')
+              .trim();
+            const prior = (payload.reportText || '').trim();
+            if (cleanFinal) {
+              setCustomInput(prior ? `${prior} ${cleanFinal}` : cleanFinal);
+            }
+          }
+          setVoiceStatusTone('success');
+          setVoiceNoteStatus(
+            `Voice note fully transcribed (${
+              data.languageTag || data.detectedLanguage || 'Audio'
+            }) · Postcode locked: ${data.postcode}`
+          );
+          setTranscriptFlash(true);
+          if (flashTimerRef.current !== null) {
+            window.clearTimeout(flashTimerRef.current);
+          }
+          flashTimerRef.current = window.setTimeout(() => {
+            setTranscriptFlash(false);
+          }, 4000);
+          playTranscriptCompleteChime();
+        }
         setRevealedStage(4);
+        sessionCompletedRef.current = true;
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to reach live resolver';
@@ -415,8 +548,11 @@ export const InteractiveMiniSimulator: React.FC<
                 : undefined
             )
           );
+          setVoiceStatusTone('error');
           setVoiceNoteStatus(`Offline fallback active (${msg}).`);
+          sessionCompletedRef.current = true;
         } else {
+          setVoiceStatusTone('error');
           setVoiceNoteStatus(msg);
         }
         setRevealedStage(4);
@@ -424,14 +560,16 @@ export const InteractiveMiniSimulator: React.FC<
         setIsResolvingLive(false);
       }
     },
-    []
+    [languageHint]
   );
 
   const handleSelectPreset = (id: SimulatorScenario['id']) => {
     setCustomScenario(null);
     setRouteMetrics(null);
     setVoiceNoteStatus(null);
+    setTranscriptFlash(false);
     setShowSuggestions(false);
+    sessionCompletedRef.current = false;
     onSelectScenario(id);
   };
 
@@ -499,59 +637,423 @@ export const InteractiveMiniSimulator: React.FC<
     []
   );
 
-  const toggleVoiceCapture = () => {
-    setVoiceNoteStatus(null);
-    if (isListening) {
-      try {
-        speechRef.current?.stop();
-      } catch {
-        // Ignore
+  const submitAudioBlob = useCallback(
+    (
+      audioBlob: Blob,
+      mimeType: string,
+      label: string,
+      supplementalText?: string
+    ) => {
+      if (audioBlob.size < 350) {
+        setVoiceStatusTone('error');
+        setVoiceNoteStatus(
+          'Recording was empty or too short. Hold/speak for at least 2 seconds, then tap Stop.'
+        );
+        return;
       }
-      setIsListening(false);
-      if (customInput.trim()) {
+      if (audioBlob.size > 10 * 1024 * 1024) {
+        setVoiceStatusTone('error');
+        setVoiceNoteStatus(
+          'Audio file is too large (max 10 MB). Upload a shorter voice note.'
+        );
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => {
+        setVoiceStatusTone('error');
+        setVoiceNoteStatus('Could not read recorded audio. Please try again.');
+      };
+      reader.onloadend = () => {
+        const resultStr = String(reader.result || '');
+        const base64 = resultStr.includes(',') ? resultStr.split(',')[1] : '';
+        if (!base64) {
+          setVoiceStatusTone('error');
+          setVoiceNoteStatus('Could not encode audio data. Please try again.');
+          return;
+        }
+        setVoiceStatusTone('info');
+        setVoiceNoteStatus('Transcribing & translating voice note...');
+        const extraNote = (
+          supplementalText !== undefined ? supplementalText : customInput
+        ).trim();
         void resolveRealtimePostcode({
-          reportText: customInput.trim(),
-          channelLabel: 'Live Voice Note',
+          audioBase64: base64,
+          audioMimeType: mimeType || 'audio/webm',
+          reportText: extraNote || undefined,
+          languageHint,
+          channelLabel: label,
         });
+      };
+      reader.readAsDataURL(audioBlob);
+    },
+    [customInput, languageHint, resolveRealtimePostcode]
+  );
+
+  const handleAudioFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCustomInput('');
+    setTranscriptFlash(false);
+    baseInputBeforeRecordRef.current = '';
+    sessionCompletedRef.current = false;
+    submitAudioBlob(
+      file,
+      file.type || 'audio/webm',
+      'Uploaded Voice Note',
+      ''
+    );
+  };
+
+  const toggleVoiceCapture = async () => {
+    setVoiceNoteStatus(null);
+    setVoiceStatusTone('info');
+    setTranscriptFlash(false);
+
+    if (isListening) {
+      stopLiveTranscription();
+      const recorder = mediaRecorderRef.current;
+      try {
+        if (recorder && recorder.state === 'recording') {
+          try {
+            recorder.requestData();
+          } catch {
+            // Some browsers throw if requestData is called just before stop
+          }
+          recorder.stop();
+        } else {
+          stopAudioMeter();
+          mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+          setIsListening(false);
+        }
+      } catch {
+        stopAudioMeter();
+        setIsListening(false);
       }
       return;
     }
 
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    // Starting a brand-new voice session: clear previous session text immediately
+    setCustomInput('');
+    baseInputBeforeRecordRef.current = '';
+    sessionCompletedRef.current = false;
+    setShowSuggestions(false);
 
-    if (!SpeechCtor) {
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setVoiceStatusTone('error');
       setVoiceNoteStatus(
-        'Voice capture requires Chrome/Edge. Type below or click on the map.'
+        'Live microphone recording is unavailable in this browser. Use Upload Audio or type below.'
       );
       return;
     }
 
     try {
-      const recognition = new SpeechCtor();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = 'en-NG';
-      recognition.onresult = (event) => {
-        let transcript = '';
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript + ' ';
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      peakLevelRef.current = 0;
+      browserSttGotTextRef.current = false;
+      lastPolledBytesRef.current = 0;
+      baseInputBeforeRecordRef.current = '';
+      setShowSuggestions(false);
+
+      const candidateTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+        'audio/mpeg',
+      ];
+      const mimeType =
+        candidateTypes.find((type) => {
+          try {
+            return MediaRecorder.isTypeSupported(type);
+          } catch {
+            return false;
+          }
+        }) ?? '';
+
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
         }
-        setCustomInput(transcript.trim());
       };
-      recognition.onerror = () => {
+
+      recorder.onerror = () => {
+        stopLiveTranscription();
+        stopAudioMeter();
         setIsListening(false);
-        setVoiceNoteStatus('Microphone blocked. Type below or click the map.');
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        setVoiceStatusTone('error');
+        setVoiceNoteStatus(
+          'Recording failed unexpectedly. Try Upload Audio or type your message.'
+        );
       };
-      recognition.start();
-      speechRef.current = recognition;
+
+      recorder.onstop = () => {
+        stopLiveTranscription();
+        stopAudioMeter();
+        setIsListening(false);
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+
+        const blobType = recorder.mimeType || mimeType || 'audio/webm';
+        const audioBlob = new Blob(audioChunksRef.current, { type: blobType });
+        audioChunksRef.current = [];
+
+        if (peakLevelRef.current < 2 && audioBlob.size < 4000) {
+          setVoiceStatusTone('error');
+          setVoiceNoteStatus(
+            'No microphone sound was captured. Check that the right mic is selected and unmuted, or use Upload Audio.'
+          );
+          return;
+        }
+
+        submitAudioBlob(
+          audioBlob,
+          blobType,
+          'Live Voice Note',
+          baseInputBeforeRecordRef.current
+        );
+      };
+
+      // Live volume meter via Web Audio API so callers can verify mic input
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioContextRef.current = ctx;
+          if (ctx.state === 'suspended') {
+            void ctx.resume().catch(() => {});
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            analyser.getByteTimeDomainData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              const v = (dataArray[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / dataArray.length);
+            const scaled = Math.min(100, Math.round(rms * 280));
+            if (scaled > peakLevelRef.current) {
+              peakLevelRef.current = scaled;
+            }
+            setAudioLevel(scaled);
+            rafRef.current = window.requestAnimationFrame(tick);
+          };
+          rafRef.current = window.requestAnimationFrame(tick);
+        }
+      } catch {
+        // Non-blocking: recording still proceeds without level meter
+      }
+
+      // Live text preview in the typing box via browser SpeechRecognition (instant)
+      // Skipped when user explicitly picks Yoruba, where server STT is far more accurate.
+      if (languageHint !== 'Yoruba') {
+        try {
+          const SpeechCtor = (
+            window as unknown as {
+              SpeechRecognition?: new () => {
+                continuous: boolean;
+                interimResults: boolean;
+                lang: string;
+                onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+                onerror: (() => void) | null;
+                start: () => void;
+                stop: () => void;
+                abort: () => void;
+              };
+              webkitSpeechRecognition?: new () => {
+                continuous: boolean;
+                interimResults: boolean;
+                lang: string;
+                onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+                onerror: (() => void) | null;
+                start: () => void;
+                stop: () => void;
+                abort: () => void;
+              };
+            }
+          ).SpeechRecognition ||
+            (
+              window as unknown as {
+                webkitSpeechRecognition?: new () => {
+                  continuous: boolean;
+                  interimResults: boolean;
+                  lang: string;
+                  onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+                  onerror: (() => void) | null;
+                  start: () => void;
+                  stop: () => void;
+                  abort: () => void;
+                };
+              }
+            ).webkitSpeechRecognition;
+
+          if (SpeechCtor) {
+            const recognition = new SpeechCtor();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-NG';
+            recognition.onresult = (ev) => {
+              let spoken = '';
+              for (let i = 0; i < ev.results.length; i++) {
+                spoken += ev.results[i][0].transcript + ' ';
+              }
+              const cleaned = spoken.trim();
+              if (cleaned) {
+                browserSttGotTextRef.current = true;
+                const base = baseInputBeforeRecordRef.current;
+                setCustomInput(base ? `${base} ${cleaned}` : cleaned);
+              }
+            };
+            recognition.onerror = () => {
+              // Silent fallback to server live transcription polling below
+            };
+            recognition.start();
+            recognitionRef.current = recognition;
+          }
+        } catch {
+          // Silent fallback to server live transcription polling below
+        }
+      }
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+
+      // Server-powered live captions fallback (Yoruba + Pidgin + browsers without SpeechRecognition)
+      const blobMimeForPoll = recorder.mimeType || mimeType || 'audio/webm';
+      livePollIntervalRef.current = window.setInterval(() => {
+        if (livePollInFlightRef.current) return;
+        if (languageHint !== 'Yoruba' && browserSttGotTextRef.current) return;
+        if (peakLevelRef.current < 2) return;
+        const snapshot = new Blob(audioChunksRef.current, {
+          type: blobMimeForPoll,
+        });
+        if (snapshot.size < 4500 || snapshot.size <= lastPolledBytesRef.current) {
+          return;
+        }
+        lastPolledBytesRef.current = snapshot.size;
+        livePollInFlightRef.current = true;
+        const controller = new AbortController();
+        livePollAbortRef.current = controller;
+
+        const reader = new FileReader();
+        reader.onerror = () => {
+          livePollInFlightRef.current = false;
+        };
+        reader.onloadend = () => {
+          const resultStr = String(reader.result || '');
+          const base64 = resultStr.includes(',') ? resultStr.split(',')[1] : '';
+          if (!base64 || controller.signal.aborted) {
+            livePollInFlightRef.current = false;
+            return;
+          }
+          fetch('/api/transcribe-live', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audioBase64: base64,
+              audioMimeType: blobMimeForPoll,
+              languageHint,
+            }),
+            signal: controller.signal,
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { transcript?: string } | null) => {
+              const liveText = d?.transcript?.trim();
+              if (
+                liveText &&
+                !controller.signal.aborted &&
+                (languageHint === 'Yoruba' || !browserSttGotTextRef.current)
+              ) {
+                const base = baseInputBeforeRecordRef.current;
+                setCustomInput(base ? `${base} ${liveText}` : liveText);
+              }
+            })
+            .catch(() => {
+              // Ignore aborted/transient live preview errors
+            })
+            .finally(() => {
+              if (livePollAbortRef.current === controller) {
+                livePollAbortRef.current = null;
+              }
+              livePollInFlightRef.current = false;
+            });
+        };
+        reader.readAsDataURL(snapshot);
+      }, 2200);
+
+      setRecordingSeconds(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
       setIsListening(true);
-    } catch {
+      setVoiceStatusTone('info');
+      setVoiceNoteStatus(
+        'Recording live audio (Yoruba, Pidgin, or English). Speak clearly, then tap Stop.'
+      );
+    } catch (err) {
+      stopLiveTranscription();
+      stopAudioMeter();
       setIsListening(false);
-      setVoiceNoteStatus('Could not start microphone.');
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      const errName =
+        err instanceof DOMException || err instanceof Error ? err.name : '';
+      setVoiceStatusTone('error');
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        setVoiceNoteStatus(
+          'Microphone permission denied. Allow microphone access in your browser bar (or preview iframe), or tap Upload Audio.'
+        );
+      } else if (
+        errName === 'NotFoundError' ||
+        errName === 'DevicesNotFoundError'
+      ) {
+        setVoiceNoteStatus(
+          'No microphone found on this device. Use Upload Audio or type your message below.'
+        );
+      } else if (
+        errName === 'NotReadableError' ||
+        errName === 'TrackStartError'
+      ) {
+        setVoiceNoteStatus(
+          'Microphone is busy in another app/tab. Close it and retry, or use Upload Audio.'
+        );
+      } else if (errName === 'SecurityError') {
+        setVoiceNoteStatus(
+          'Microphone capture is blocked in this embedded view. Open the app in a new tab or use Upload Audio.'
+        );
+      } else {
+        setVoiceNoteStatus(
+          'Could not start microphone capture. Try Upload Audio or type Yoruba, Pidgin, or English below.'
+        );
+      }
     }
   };
 
@@ -588,9 +1090,21 @@ export const InteractiveMiniSimulator: React.FC<
   return (
     <section
       id="live-demo"
-      className="scroll-mt-16 bg-[#F8FAFC] border-b border-slate-200"
+      className="relative overflow-hidden scroll-mt-16 bg-simulator-glow border-b border-slate-200/70"
     >
-      <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-coord-grid"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-20 right-10 w-80 h-80 rounded-full bg-emerald-400/18 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-10 -left-20 w-96 h-96 rounded-full bg-blue-500/16 blur-3xl"
+      />
+      <div className="relative max-w-7xl mx-auto px-6 py-12 lg:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide">
@@ -689,7 +1203,9 @@ export const InteractiveMiniSimulator: React.FC<
 
               <button
                 type="button"
-                onClick={toggleVoiceCapture}
+                onClick={() => {
+                  void toggleVoiceCapture();
+                }}
                 className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                   isListening
                     ? 'bg-[#DC2626] text-white border-[#DC2626]'
@@ -714,19 +1230,86 @@ export const InteractiveMiniSimulator: React.FC<
                   </>
                 )}
               </button>
+
+              <button
+                type="button"
+                disabled={isResolvingLive || isListening}
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload audio voice note"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-[#0F172A] hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                <span className="hidden md:inline">Audio</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={handleAudioFileUpload}
+                className="hidden"
+                aria-label="Upload audio voice note"
+              />
+
+              <select
+                value={languageHint}
+                onChange={(e) =>
+                  setLanguageHint(
+                    e.target.value as
+                      | 'auto'
+                      | 'Yoruba'
+                      | 'Nigerian Pidgin'
+                      | 'English'
+                  )
+                }
+                aria-label="Language hint"
+                className="px-2.5 py-2 text-xs font-medium text-[#0F172A] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+              >
+                <option value="auto">Auto (YO/PCM/EN)</option>
+                <option value="Yoruba">Yoruba</option>
+                <option value="Nigerian Pidgin">Pidgin</option>
+                <option value="English">English</option>
+              </select>
             </div>
 
             <input
               type="text"
               value={customInput}
-              onFocus={() => setShowSuggestions(true)}
-              onChange={(e) => {
-                setCustomInput(e.target.value);
-                setShowSuggestions(true);
+              onClick={() => {
+                if (!isListening && sessionCompletedRef.current) {
+                  setCustomInput('');
+                  setVoiceNoteStatus(null);
+                  setTranscriptFlash(false);
+                  sessionCompletedRef.current = false;
+                }
               }}
-              placeholder="Search Nigerian place or describe emergency (e.g. 'Adewole Estate, Ilorin')..."
+              onFocus={() => {
+                if (!isListening && sessionCompletedRef.current) {
+                  setCustomInput('');
+                  setVoiceNoteStatus(null);
+                  setTranscriptFlash(false);
+                  sessionCompletedRef.current = false;
+                }
+                if (!isListening) setShowSuggestions(true);
+              }}
+              onChange={(e) => {
+                sessionCompletedRef.current = false;
+                setTranscriptFlash(false);
+                setCustomInput(e.target.value);
+                if (!isListening) setShowSuggestions(true);
+              }}
+              placeholder={
+                isListening
+                  ? 'Listening… your words appear here as you speak'
+                  : "Type Yoruba, Pidgin, or English (e.g. 'Ina ti jo ni Sabo Line')..."
+              }
               aria-label="Real-time Nigerian address or emergency report"
-              className="flex-1 px-3 py-1.5 text-sm text-[#0F172A] bg-transparent placeholder:text-slate-400 focus:outline-none"
+              className={`flex-1 px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none rounded-lg transition-colors ${
+                isListening
+                  ? 'bg-red-50/60 border border-red-200'
+                  : transcriptFlash
+                    ? 'bg-emerald-50/70 border border-emerald-300'
+                    : 'bg-transparent border border-transparent'
+              }`}
             />
 
             <button
@@ -760,16 +1343,72 @@ export const InteractiveMiniSimulator: React.FC<
             />
           )}
 
-          {voiceNoteStatus && (
-            <p className="mt-2 text-xs text-amber-700 px-1">{voiceNoteStatus}</p>
+          {isListening && (
+            <div className="mt-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] animate-pulse shrink-0" />
+                <span className="font-mono text-xs font-bold text-[#DC2626] tabular-nums shrink-0">
+                  {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:
+                  {String(recordingSeconds % 60).padStart(2, '0')}
+                </span>
+                <span className="text-xs text-slate-700 truncate">
+                  {audioLevel > 3
+                    ? 'Capturing audio…'
+                    : 'Listening — speak closer to your mic'}
+                </span>
+              </div>
+              <div className="w-24 sm:w-32 h-2 bg-red-100 rounded-full overflow-hidden shrink-0">
+                <div
+                  className="h-full bg-[#DC2626] transition-all duration-75"
+                  style={{ width: `${Math.max(4, audioLevel)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {voiceNoteStatus && !isListening && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`mt-2 px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                voiceStatusTone === 'success'
+                  ? 'bg-emerald-50 border border-emerald-200 text-[#059669] font-semibold'
+                  : voiceStatusTone === 'error'
+                    ? 'bg-red-50 border border-red-200 text-[#DC2626] font-medium'
+                    : 'bg-slate-50 border border-slate-200 text-slate-600'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                {voiceStatusTone === 'success' && (
+                  <CheckCircle2
+                    className="w-4 h-4 text-[#059669] shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="truncate">{voiceNoteStatus}</span>
+              </span>
+              {voiceStatusTone !== 'info' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceNoteStatus(null);
+                    setTranscriptFlash(false);
+                  }}
+                  aria-label="Dismiss status message"
+                  className="p-0.5 rounded hover:bg-black/5 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           )}
         </div>
 
         {/* Main Workspace: Compact Pipeline + Live Google Map */}
-        <div className="mt-4 bg-white border border-slate-200 rounded-xl p-5 lg:p-6 flex flex-col gap-5">
+        <div className="mt-4 bg-white/95 backdrop-blur-md border border-white/80 ring-1 ring-slate-900/5 shadow-lg shadow-slate-900/8 rounded-2xl p-5 lg:p-6 flex flex-col gap-5">
           {/* 3-Card Stage Row: Intake, Triage, Postcode Lock */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Stage 1: Intake */}
+            {/* Stage 1: Intake & Translation */}
             <div
               className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
                 revealedStage >= 1 ? 'opacity-100' : 'opacity-30'
@@ -777,16 +1416,21 @@ export const InteractiveMiniSimulator: React.FC<
             >
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-[#0F172A]">1. Intake</span>
-                <span className="font-mono text-[11px] text-slate-500">
-                  {scenario.channelLabel}
+                <span className="font-mono text-[11px] font-semibold text-[#1E3A8A]">
+                  {scenario.languageTag}
                 </span>
               </div>
               <p className="mt-2 text-xs sm:text-sm font-medium text-[#0F172A] leading-snug">
                 {scenario.rawInput}
               </p>
-              <p className="mt-2 pt-2 border-t border-slate-200 text-xs text-slate-600 leading-snug">
-                {scenario.translatedSummary}
-              </p>
+              <div className="mt-2 pt-2 border-t border-slate-200">
+                <p className="text-[10px] font-mono uppercase tracking-wide text-slate-400">
+                  English Translation
+                </p>
+                <p className="mt-0.5 text-xs text-slate-700 leading-snug">
+                  {scenario.translatedSummary}
+                </p>
+              </div>
             </div>
 
             {/* Stage 2: Triage */}
@@ -961,12 +1605,27 @@ export const InteractiveMiniSimulator: React.FC<
                     Caller First-Aid Auto-Reply
                   </span>
                   <span className="font-mono text-[11px] text-slate-500">
-                    SMS
+                    {scenario.detectedLanguage &&
+                    scenario.detectedLanguage.toLowerCase() !== 'english'
+                      ? `${scenario.detectedLanguage} + EN`
+                      : 'SMS'}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#0F172A] leading-snug bg-white border border-slate-200 rounded-lg p-3">
-                  “{scenario.callerFirstAid}”
-                </p>
+                {scenario.callerFirstAidLocalized &&
+                scenario.callerFirstAidLocalized !== scenario.callerFirstAid ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs sm:text-sm font-medium text-[#0F172A] leading-snug bg-white border border-emerald-200 rounded-lg p-3">
+                      “{scenario.callerFirstAidLocalized}”
+                    </p>
+                    <p className="text-[11px] text-slate-600 leading-snug px-1">
+                      EN: {scenario.callerFirstAid}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs sm:text-sm text-[#0F172A] leading-snug bg-white border border-slate-200 rounded-lg p-3">
+                    “{scenario.callerFirstAid}”
+                  </p>
+                )}
               </div>
             </div>
           </div>

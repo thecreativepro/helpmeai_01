@@ -1,6 +1,7 @@
 import {
   resolveRealtimePostcode,
   runTriagePipeline,
+  transcribeLiveAudioChunk,
 } from './src/lib/dispatchService.ts';
 
 interface WorkerEnv {
@@ -70,6 +71,21 @@ export default {
             ? err.message
             : 'Unable to resolve live postcode';
         return jsonResponse({ error: message }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/transcribe-live' && request.method === 'POST') {
+      try {
+        const body = (await request.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        const result = await transcribeLiveAudioChunk(body, dispatchEnv);
+        return jsonResponse(result.payload, result.status);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Live transcription failed';
+        return jsonResponse({ error: message, transcript: '' }, 500);
       }
     }
 

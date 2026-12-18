@@ -62,7 +62,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
   return (
     <>
       {/* 3. The Problem: Compact 3-Card Triad */}
-      <section className="bg-white border-b border-slate-200">
+      <section className="bg-section-pearl border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -81,7 +81,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
               return (
                 <article
                   key={item.index}
-                  className="rounded-xl bg-[#F8FAFC] border border-slate-200 overflow-hidden flex flex-col"
+                  className="rounded-xl bg-white/85 backdrop-blur-xs border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col"
                 >
                   <div className="aspect-[16/10] bg-slate-200 overflow-hidden">
                     <SafeImage
@@ -117,7 +117,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
       {/* 4. How HELPME AI Works */}
       <section
         id="how-it-works"
-        className="scroll-mt-16 bg-[#F8FAFC] border-b border-slate-200"
+        className="relative overflow-hidden scroll-mt-16 bg-section-mist border-b border-slate-200/70"
       >
         <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -140,10 +140,10 @@ export const ProblemAndPipelineSections: React.FC = () => {
               return (
                 <div
                   key={item.step}
-                  className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-3"
+                  className="bg-white/90 backdrop-blur-xs border border-white/80 ring-1 ring-slate-900/5 shadow-sm hover:shadow-md transition-shadow rounded-xl p-5 flex flex-col gap-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="w-9 h-9 rounded-lg bg-[#0F172A] text-white flex items-center justify-center shrink-0">
+                    <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white flex items-center justify-center shadow-xs shrink-0">
                       <Icon className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
@@ -168,7 +168,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
       {/* 5. Compact Postcode + Google Maps Advantage */}
       <section
         id="postcode-advantage"
-        className="scroll-mt-16 bg-white border-b border-slate-200"
+        className="scroll-mt-16 bg-section-pearl border-b border-slate-200/70"
       >
         <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -217,8 +217,8 @@ export const ProblemAndPipelineSections: React.FC = () => {
             </div>
 
             {/* Tight 4-Row Before vs. With HELPME AI Table */}
-            <div className="lg:col-span-6 rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
-              <div className="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between text-xs font-semibold">
+            <div className="lg:col-span-6 rounded-xl border border-slate-200/80 shadow-sm bg-white/90 backdrop-blur-xs overflow-hidden flex flex-col">
+              <div className="px-5 py-3.5 bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0B2A2B] text-white flex items-center justify-between text-xs font-semibold">
                 <span>Before vs. With HELPME AI</span>
                 <span className="font-mono text-emerald-400">
                   ~25m delay → &lt;30s lock

@@ -1,111 +1,80 @@
-# HELPME AI — Voice-First, Postcode-Powered Emergency Dispatch for Kwara State
+# HELPME AI — Voice-First, Google Maps & Postcode Emergency Dispatch
 
-**HELPME AI** is a civic emergency triage and dispatch web application designed for Kwara State, Nigeria. It converts panicked English, Yoruba, or Nigerian Pidgin voice notes and text reports into verified Nigerian Digital Postcodes, clinical severity classifications, nearest-unit routing, and two-way responder/caller SMS guidance.
+**HELPME AI** is a civic emergency triage and dispatch web application for Kwara State, Nigeria. It converts English, Yoruba, or Nigerian Pidgin voice notes and text into pinned Google Map coordinates, NIPOST Digital Postcodes, clinical triage, and live responder routing.
 
 ---
 
 ## Key Features
 
-- **Multilingual Emergency Intake & Simulation**
-  - Supports **one-click Kwara demo scenarios** (`Tanke Maternal Trauma`, `Sabo Line Fire Outbreak`, `Post Office Flyover RTA`) with animated 4-stage pipeline progression.
-  - Supports **custom text input**, **live browser speech-to-text** (`Speak Note`), and **device GPS location** (`Use Live GPS`).
-- **Real-Time NIPOST Postcode & Coordinate Resolution (`/api/resolve-postcode`)**
-  - Combines live OpenStreetMap Nominatim geocoding / reverse geocoding with Gemini structured JSON resolution (`@google/genai`).
-  - Returns GPS coordinates, verified NIPOST 6-digit district codes (e.g., `240103` for Tanke/Fate/Gaa Akanbi, `240223` for Sabo Line, `240001` for Post Office GPO, `240243` for Adewole), and coordinate-anchored 11-character Digital Postcodes (`KW 07 A09 DB 09`).
-  - Links directly to Nigeria's official [postcode.gov.ng](https://postcode.gov.ng) portal for building-parcel verification.
-- **4-Step Autonomous Triage Pipeline**
-  1. **Caller Intake & Translation** — Detects English, Yoruba, or Nigerian Pidgin and normalizes into clinical dispatch summaries.
-  2. **Severity Classification** — Assigns `CRITICAL`, `URGENT`, or `MODERATE` severity and matches responder capabilities.
-  3. **Postcode & Last-100-Meters Spatial Lock** — Resolves LGA jurisdiction, coordinates, and turn-by-turn final-100-meter road access notes.
-  4. **Two-Way Actionable Dispatch** — Generates copyable CAD/SMS responder bulletins alongside calm, actionable first-aid instructions for the caller.
-- **Ilorin Pilot Roadmap & Stakeholder Showcase**
-  - Highlights the **Before vs. With HELPME AI** comparison, a 3-phase Day-1 Ilorin rollout (`Tanke–UNILORIN–Post Office` → `Hospital & Fire Sync` → `All 16 Kwara LGAs`), and a validated pilot partnership registration form.
+- **Google Maps + NIPOST Spatial Lock**: Uses `@vis.gl/react-google-maps` (Maps JS API, Places API New, Routes API, Geocoding API v4) paired with Nigeria's 11-character Digital Postcodes (`KW 07 A09 DB 09`) and verified 6-digit NIPOST district codes.
+- **Interactive Map & Pin Drop**: Search Nigerian landmarks via Places autocomplete, use Live GPS, or tap anywhere on the map to resolve coordinates, Plus Codes, nearest hospital/fire bay, and live driving ETAs.
+- **Multilingual Intake & Dispatch**: Generates responder CAD SMS briefs with final-100-meter road access notes alongside localized first-aid guidance.
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide React
-- **Backend:** Express (`server.ts`), `@google/genai` SDK, OpenStreetMap Nominatim API
-- **Typography:** `Plus Jakarta Sans` (UI & display) + `JetBrains Mono` (postcodes, coordinates, and CAD payloads)
-
----
-
-## Project Structure
-
-```text
-├── index.html                  # HTML entry point & Google Fonts
-├── metadata.json               # Applet metadata & permissions
-├── package.json                # Dependencies & npm scripts
-├── server.ts                   # Express server, Vite middleware, /api/resolve-postcode & /api/triage
-├── vite.config.ts              # Vite + Tailwind v4 configuration
-└── src/
-    ├── App.tsx                 # Main HELPME AI landing & simulator layout
-    ├── index.css               # Tailwind v4 theme & base typography styles
-    ├── main.tsx                # React root mount
-    ├── assets/images/          # Generated civic dispatch & postcode grid visuals
-    ├── components/
-    │   ├── LandingHeader.tsx              # Sticky 3-zone header
-    │   ├── HeroSection.tsx                # Split hero & live intake preview card
-    │   ├── ProblemAndPipelineSections.tsx # Last-100-Meters triad, 4-step pipeline, Postcode Advantage
-    │   ├── InteractiveMiniSimulator.tsx   # Interactive 3-scenario + Live GPS / custom resolver
-    │   ├── PilotAndFooterSection.tsx      # 3-phase Kwara roadmap, pilot form & footer
-    │   └── SafeImage.tsx                  # Resilient image wrapper with fallback UI
-    ├── data/
-    │   ├── helpmeLandingData.ts           # Kwara scenarios, problem pillars, pipeline & pilot phases
-    │   └── ilorinData.ts                  # Ilorin NIPOST postcodes & responder assets registry
-    └── types/
-        └── triage.ts                      # Shared TypeScript interfaces
-```
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@vis.gl/react-google-maps`
+- **Backend (Dual Runtime):**
+  - **Local / Node:** Express (`server.ts`) on port `3000`
+  - **Cloudflare Hosting:** Cloudflare Workers + Static Assets (`worker.ts` + `wrangler.jsonc`) sharing `src/lib/dispatchService.ts`
+- **AI & Maps:** `@google/genai`, Google Maps Platform (Maps JS, Places New, Routes, Geocoding v4), OpenStreetMap Nominatim fallback
 
 ---
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` for local development and set:
+Copy `.env.example` to `.env`:
 
 ```env
 GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+VITE_GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_API_KEY"
 APP_URL="http://localhost:3000"
 ```
 
-- `GEMINI_API_KEY`: Required server-side by `/api/resolve-postcode` and `/api/triage` for live AI translation, triage, and spatial postcode resolution. The 3 preset landing-page simulator scenarios work even without an API key.
+---
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+```
+
+Type-check and build:
+
+```bash
+npm run lint
+npm run build
+```
 
 ---
 
-## Getting Started
+## Hosting on Cloudflare (Workers + Static Assets)
 
-1. **Install dependencies**
+This project is pre-configured for **Cloudflare Workers with Static Assets** (`wrangler.jsonc` + `worker.ts`).
 
+### Option A: Deploy via CLI (Wrangler)
+
+1. Authenticate with Cloudflare:
    ```bash
-   npm install
+   npx wrangler login
+   ```
+2. Set runtime secrets on Cloudflare:
+   ```bash
+   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put VITE_GOOGLE_MAPS_API_KEY
+   ```
+3. Build with `VITE_GOOGLE_MAPS_API_KEY` and deploy:
+   ```bash
+   VITE_GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_API_KEY" npm run deploy:cloudflare
    ```
 
-2. **Start the development server (Express + Vite on port 3000)**
+### Option B: Automatic Git Deploy via Cloudflare Dashboard
 
-   ```bash
-   npm run dev
-   ```
-
-   Open `http://localhost:3000` in your browser.
-
-3. **Type-check and build for production**
-
-   ```bash
-   npm run lint
-   npm run build
-   ```
-
-4. **Run the production server**
-
-   ```bash
-   NODE_ENV=production npm start
-   ```
-
----
-
-## API Endpoints
-
-- `GET /api/health` — Returns server readiness and API key configuration status.
-- `POST /api/resolve-postcode` — Accepts `{ reportText?, latitude?, longitude?, channelLabel? }` and returns live geocoded coordinates, NIPOST 6-digit district postcode, 11-character Digital Postcode, clinical triage, CAD SMS payload, and caller first-aid guidance.
-- `POST /api/triage` — Accepts `{ reportText?, channel?, postcodeHint?, audioBase64?, audioMimeType? }` for structured 4-step emergency triage.
+1. Push this repository to GitHub/GitLab.
+2. In the Cloudflare Dashboard, go to **Compute (Workers) → Create → Workers → Connect to Git**.
+3. Configure:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npx wrangler deploy`
+4. Add `VITE_GOOGLE_MAPS_API_KEY` (as both a **Build variable** and **Runtime secret**) and `GEMINI_API_KEY` (as a **Runtime secret**), then add your `*.workers.dev` or custom domain to your Google Maps API key HTTP referrer restrictions.

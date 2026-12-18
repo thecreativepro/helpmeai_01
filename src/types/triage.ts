@@ -13,6 +13,8 @@ export type IlorinLGA = 'Ilorin South' | 'Ilorin West' | 'Ilorin East';
 
 export interface PostcodeRecord {
   postcode: string;
+  digitalPostcode: string;
+  nipostSixDigit: string;
   zoneName: string;
   lga: IlorinLGA;
   landmark: string;
@@ -65,6 +67,8 @@ export interface TriageStep2Classification {
 
 export interface TriageStep3SpatialLock {
   matchedPostcode: string;
+  digitalPostcode?: string;
+  nipostSixDigit?: string;
   zoneName: string;
   lga: IlorinLGA;
   latitude: number;
@@ -93,6 +97,7 @@ export interface TriageResult {
   incidentId: string;
   timestamp: string;
   channel: IntakeChannel;
+  engineMode?: 'gemini-live' | 'kwara-spatial-engine';
   step1_intake: TriageStep1Intake;
   step2_triage: TriageStep2Classification;
   step3_spatialLock: TriageStep3SpatialLock;
@@ -101,4 +106,13 @@ export interface TriageResult {
 
 export interface IncidentHistoryEntry extends TriageResult {
   dispatchedConfirmed: boolean;
+}
+
+export interface PilotInquiry {
+  id: string;
+  orgName: string;
+  contactEmail: string;
+  stakeholderRole: string;
+  corridorPriority?: string;
+  submittedAt: string;
 }

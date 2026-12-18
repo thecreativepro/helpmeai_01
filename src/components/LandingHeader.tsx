@@ -10,7 +10,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
 }) => {
   const navLinks = [
     { href: '#how-it-works', label: 'How It Works' },
-    { href: '#postcode-advantage', label: 'Postcode Advantage' },
+    { href: '#postcode-advantage', label: 'Postcode + Map' },
     { href: '#live-demo', label: 'Live Demo' },
     { href: '#pilot-plan', label: 'Pilot Plan' },
   ];

@@ -379,11 +379,19 @@ Perform full 4-step triage, NIPOST digital postcode spatial lock, responder unit
         latitude,
         longitude,
         channelLabel = 'Live Intake',
+        formattedAddress: clientFormattedAddress,
+        googlePostalCode: clientPostalCode,
+        plusCode: clientPlusCode,
+        placeId: clientPlaceId,
       } = req.body as {
         reportText?: string;
         latitude?: number;
         longitude?: number;
         channelLabel?: string;
+        formattedAddress?: string;
+        googlePostalCode?: string;
+        plusCode?: string;
+        placeId?: string;
       };
 
       const hasCoords =
@@ -395,24 +403,96 @@ Perform full 4-step triage, NIPOST digital postcode spatial lock, responder unit
       const trimmedText = reportText.trim();
       if (!trimmedText && !hasCoords) {
         return res.status(400).json({
-          error: 'Provide an emergency report or live GPS coordinates.',
+          error: 'Provide an emergency report, place, or live GPS coordinates.',
         });
       }
 
-      // 1. Live Nominatim Reverse Geocoding when device GPS is provided
-      let nominatimData: {
-        displayName?: string;
-        road?: string;
-        suburb?: string;
-        city?: string;
-        county?: string;
-        state?: string;
-        postcode?: string;
-        lat?: number;
-        lon?: number;
-      } | null = null;
+      const mapsApiKey = process.env.VITE_GOOGLE_MAPS_API_KEY || '';
+      const appReferer = process.env.APP_URL || 'http://localhost:3000/';
+      let mapsQuotaExceeded = false;
 
-      if (hasCoords) {
+      interface GeocodeInfo {
+        lat?: number;
+        lng?: number;
+        formattedAddress?: string;
+        postalCode?: string;
+        plusCode?: string;
+        placeId?: string;
+        lgaHint?: string;
+        source: 'Google Maps' | 'Nominatim';
+      }
+
+      let geoInfo: GeocodeInfo | null = null;
+
+      // 1A. Google Maps Geocoding API v4 Reverse Geocode when coordinates are provided without a client place lookup
+      if (hasCoords && mapsApiKey && !clientFormattedAddress) {
+        try {
+          const revUrl = new URL(
+            'https://geocode.googleapis.com/v4/geocode/location'
+          );
+          revUrl.searchParams.set('location.latitude', String(latitude));
+          revUrl.searchParams.set('location.longitude', String(longitude));
+          revUrl.searchParams.set('languageCode', 'en');
+          revUrl.searchParams.set('regionCode', 'NG');
+
+          const gRes = await fetch(revUrl.toString(), {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': mapsApiKey,
+              'X-Goog-FieldMask':
+                'results.placeId,results.location,results.formattedAddress,results.postalAddress,results.addressComponents,results.plusCode',
+              'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+              Referer: appReferer,
+            },
+            signal: AbortSignal.timeout(2500),
+          });
+
+          if (gRes.status === 429) {
+            mapsQuotaExceeded = true;
+          } else if (gRes.ok) {
+            const gJson = (await gRes.json()) as {
+              results?: Array<{
+                placeId?: string;
+                formattedAddress?: string;
+                location?: { latitude?: number; longitude?: number };
+                postalAddress?: { postalCode?: string };
+                plusCode?: { globalCode?: string; compoundCode?: string };
+                addressComponents?: Array<{
+                  longText?: string;
+                  types?: string[];
+                }>;
+              }>;
+              error?: { status?: string };
+            };
+            if (gJson.error?.status === 'RESOURCE_EXHAUSTED') {
+              mapsQuotaExceeded = true;
+            }
+            const top = gJson.results?.[0];
+            if (top) {
+              const lgaComp = top.addressComponents?.find((c) =>
+                c.types?.includes('administrative_area_level_2')
+              );
+              geoInfo = {
+                lat: top.location?.latitude ?? latitude,
+                lng: top.location?.longitude ?? longitude,
+                formattedAddress: top.formattedAddress,
+                postalCode: top.postalAddress?.postalCode,
+                plusCode:
+                  top.plusCode?.compoundCode || top.plusCode?.globalCode,
+                placeId: top.placeId,
+                lgaHint: lgaComp?.longText,
+                source: 'Google Maps',
+              };
+            }
+          }
+        } catch {
+          // Fall back cleanly to Nominatim below
+        }
+      }
+
+      // 1B. Nominatim Reverse Geocoding fallback when coordinates exist and Google v4 didn't resolve
+      if (hasCoords && !geoInfo && !clientFormattedAddress) {
         try {
           const nomRes = await fetch(
             `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
@@ -432,21 +512,30 @@ Perform full 4-step triage, NIPOST digital postcode spatial lock, responder unit
               address?: Record<string, string>;
             };
             const addr = nomJson.address ?? {};
-            nominatimData = {
-              displayName: nomJson.display_name,
-              road: addr.road || addr.pedestrian || addr.neighbourhood,
-              suburb: addr.suburb || addr.city_district || addr.town,
-              city: addr.city || addr.town || addr.village,
-              county: addr.county || addr.state_district,
-              state: addr.state,
-              postcode: addr.postcode,
+            geoInfo = {
+              formattedAddress: nomJson.display_name,
+              postalCode: addr.postcode,
+              lgaHint: addr.county || addr.city_district || addr.suburb,
               lat: nomJson.lat ? Number(nomJson.lat) : latitude,
-              lon: nomJson.lon ? Number(nomJson.lon) : longitude,
+              lng: nomJson.lon ? Number(nomJson.lon) : longitude,
+              source: 'Nominatim',
             };
           }
         } catch {
-          // Continue cleanly with coordinates even if Nominatim times out
+          // Continue with raw coordinates
         }
+      }
+
+      if (hasCoords && clientFormattedAddress) {
+        geoInfo = {
+          lat: latitude,
+          lng: longitude,
+          formattedAddress: clientFormattedAddress,
+          postalCode: clientPostalCode,
+          plusCode: clientPlusCode,
+          placeId: clientPlaceId,
+          source: 'Google Maps',
+        };
       }
 
       if (!process.env.GEMINI_API_KEY) {
@@ -474,9 +563,6 @@ Perform full 4-step triage, NIPOST digital postcode spatial lock, responder unit
           fallbackLatitude: { type: Type.NUMBER },
           fallbackLongitude: { type: Type.NUMBER },
           accessNote: { type: Type.STRING },
-          matchedUnit: { type: Type.STRING },
-          etaMinutes: { type: Type.INTEGER },
-          distanceKm: { type: Type.NUMBER },
           callerFirstAid: { type: Type.STRING },
         },
         required: [
@@ -493,40 +579,40 @@ Perform full 4-step triage, NIPOST digital postcode spatial lock, responder unit
           'fallbackLatitude',
           'fallbackLongitude',
           'accessNote',
-          'matchedUnit',
-          'etaMinutes',
-          'distanceKm',
           'callerFirstAid',
         ],
       };
 
       const promptContext = hasCoords
-        ? `Live GPS Coordinates: ${latitude}, ${longitude}.
-Reverse-Geocoded Address: ${
-            nominatimData
-              ? JSON.stringify(nominatimData)
-              : 'Unavailable, infer from coordinates'
+        ? `Live Coordinates: ${latitude}, ${longitude}.
+Geocoded Address: ${
+            geoInfo?.formattedAddress ||
+            clientFormattedAddress ||
+            'Infer nearest Ilorin / Nigerian street from coordinates'
           }.
-Caller Report Text: "${
-            trimmedText || 'Emergency alert triggered from live device GPS location.'
+Postal Hint: ${geoInfo?.postalCode || clientPostalCode || 'Unknown'}.
+LGA Hint: ${geoInfo?.lgaHint || 'Unknown'}.
+Caller Report: "${
+            trimmedText || 'Emergency dispatch pin placed at this location.'
           }".`
-        : `Caller Report Text: "${trimmedText}".
-Note: Default region is Kwara State, Nigeria (Ilorin metro unless another Nigerian city/state is explicitly named).`;
+        : `Caller Report: "${trimmedText}".
+Default region: Ilorin, Kwara State, Nigeria unless another Nigerian city/state is explicitly named.`;
 
-      const sysPrompt = `You are HELPME AI's real-time Nigerian NIPOST postcode & emergency triage resolver.
+      const sysPrompt = `You are HELPME AI's concise Nigerian NIPOST postcode & emergency triage engine.
+Keep translatedSummary, accessNote, and callerFirstAid crisp and short (1 sentence each).
 Reference facts for Kwara State & Ilorin NIPOST postcodes:
-- Kwara State code: "KW". Official alphabetical LGA codes in Kwara: 01 Asa, 02 Baruten, 03 Edu, 04 Ekiti, 05 Ifelodun, 06 Ilorin East, 07 Ilorin South, 08 Ilorin West, 09 Irepodun, 10 Isin, 11 Kaiama, 12 Moro, 13 Offa, 14 Oke-Ero, 15 Oyun, 16 Patigi.
+- Kwara State code: "KW". Official alphabetical LGA codes: 01 Asa, 02 Baruten, 03 Edu, 04 Ekiti, 05 Ifelodun, 06 Ilorin East, 07 Ilorin South, 08 Ilorin West, 09 Irepodun, 10 Isin, 11 Kaiama, 12 Moro, 13 Offa, 14 Oke-Ero, 15 Oyun, 16 Patigi.
 - Verified NIPOST 6-digit postcodes in Ilorin:
-  - Tanke, Fate, Gaa Akanbi (Ilorin South, LGA 07): 240103
-  - Sabo Line, Murtala Muhammed Way (Ilorin East/West): 240223
-  - Ilorin Post Office / GPO / Challenge / Oja Oba (Ilorin West, LGA 08): 240001
-  - G.R.A. Ilorin (Ilorin South, LGA 07): 240212
-  - Adewole Estate (Ilorin West, LGA 08): 240243
-  - Taiwo Road / Ilorin West Urban: 240005
-  - Sobi / Ilorin East Urban: 240001
-  - Offa (Offa LGA 13): 243001
-- If the location is outside Kwara (e.g. Lagos "LA", FCT Abuja "FC", Oyo "OY", Ogun "OG", Rivers "RV"), return the accurate 2-letter Nigerian state code, 2-digit LGA code, and real NIPOST 6-digit postal code for that city/district.
-- Return a clean geocodeSearchQuery suitable for OpenStreetMap Nominatim in Nigeria (e.g., "Tanke Tipper Garage, Ilorin, Kwara, Nigeria").`;
+  - Tanke, Fate, Gaa Akanbi (Ilorin South, 07): 240103
+  - Sabo Line, Maraba, Murtala Muhammed Way (Ilorin East, 06): 240223
+  - Ilorin Post Office / GPO / Challenge / Oja Oba (Ilorin West, 08): 240001
+  - G.R.A. Ilorin (Ilorin South, 07): 240212
+  - Adewole Estate (Ilorin West, 08): 240243
+  - Taiwo Road (Ilorin West, 08): 240005
+  - Sobi (Ilorin East, 06): 240001
+  - Offa (Offa, 13): 243001
+- If outside Kwara, return the accurate 2-letter Nigerian state code, 2-digit LGA code, and real NIPOST 6-digit code.
+- Return geocodeSearchQuery formatted for Nigeria geocoding (e.g., "Tanke Tipper Garage, Ilorin, Kwara State, Nigeria").`;
 
       const aiResponse = await ai.models.generateContent({
         model: 'gemini-3.1-flash-lite',
@@ -553,19 +639,85 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
         fallbackLatitude: number;
         fallbackLongitude: number;
         accessNote: string;
-        matchedUnit: string;
-        etaMinutes: number;
-        distanceKm: number;
         callerFirstAid: string;
       };
 
-      // 2. If coordinates weren't passed directly, live-geocode the extracted place via Nominatim
-      let finalLat = hasCoords ? latitude! : resolved.fallbackLatitude;
-      let finalLon = hasCoords ? longitude! : resolved.fallbackLongitude;
-      let resolutionSource: 'Live GPS + Nominatim' | 'Live Nominatim + AI' | 'AI Spatial Resolver' =
-        hasCoords ? 'Live GPS + Nominatim' : 'AI Spatial Resolver';
+      // 2. Forward geocode text query if coordinates were not already given
+      let finalLat = hasCoords ? (geoInfo?.lat ?? latitude!) : resolved.fallbackLatitude;
+      let finalLon = hasCoords ? (geoInfo?.lng ?? longitude!) : resolved.fallbackLongitude;
+      let resolutionSource = hasCoords
+        ? geoInfo?.source === 'Google Maps'
+          ? 'Google Maps + NIPOST'
+          : 'Live GPS + Nominatim'
+        : 'AI Spatial Resolver';
 
-      if (!hasCoords && resolved.geocodeSearchQuery) {
+      if (!hasCoords && resolved.geocodeSearchQuery && mapsApiKey) {
+        try {
+          const fwdUrl = new URL(
+            `https://geocode.googleapis.com/v4/geocode/address/${encodeURIComponent(
+              resolved.geocodeSearchQuery
+            )}`
+          );
+          fwdUrl.searchParams.set('regionCode', 'ng');
+          fwdUrl.searchParams.set('languageCode', 'en');
+          // Bias toward Ilorin / Kwara metro
+          fwdUrl.searchParams.set('locationBias.rectangle.low.latitude', '8.35');
+          fwdUrl.searchParams.set('locationBias.rectangle.low.longitude', '4.40');
+          fwdUrl.searchParams.set('locationBias.rectangle.high.latitude', '8.65');
+          fwdUrl.searchParams.set('locationBias.rectangle.high.longitude', '4.75');
+
+          const gRes = await fetch(fwdUrl.toString(), {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': mapsApiKey,
+              'X-Goog-FieldMask':
+                'results.placeId,results.location,results.formattedAddress,results.postalAddress,results.plusCode',
+              'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+              Referer: appReferer,
+            },
+            signal: AbortSignal.timeout(2500),
+          });
+
+          if (gRes.status === 429) {
+            mapsQuotaExceeded = true;
+          } else if (gRes.ok) {
+            const gJson = (await gRes.json()) as {
+              results?: Array<{
+                placeId?: string;
+                formattedAddress?: string;
+                location?: { latitude?: number; longitude?: number };
+                postalAddress?: { postalCode?: string };
+                plusCode?: { globalCode?: string; compoundCode?: string };
+              }>;
+              error?: { status?: string };
+            };
+            if (gJson.error?.status === 'RESOURCE_EXHAUSTED') {
+              mapsQuotaExceeded = true;
+            }
+            const top = gJson.results?.[0];
+            if (top?.location?.latitude && top?.location?.longitude) {
+              finalLat = top.location.latitude;
+              finalLon = top.location.longitude;
+              resolutionSource = 'Google Maps + NIPOST';
+              geoInfo = {
+                lat: finalLat,
+                lng: finalLon,
+                formattedAddress: top.formattedAddress,
+                postalCode: top.postalAddress?.postalCode,
+                plusCode:
+                  top.plusCode?.compoundCode || top.plusCode?.globalCode,
+                placeId: top.placeId,
+                source: 'Google Maps',
+              };
+            }
+          }
+        } catch {
+          // Fall back to Nominatim below
+        }
+      }
+
+      if (!hasCoords && !geoInfo && resolved.geocodeSearchQuery) {
         try {
           const searchUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
             resolved.geocodeSearchQuery
@@ -575,7 +727,7 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
               'User-Agent': 'HELPME-AI-Kwara-Dispatch/1.0',
               'Accept-Language': 'en',
             },
-            signal: AbortSignal.timeout(4000),
+            signal: AbortSignal.timeout(2000),
           });
           if (geoRes.ok) {
             const items = (await geoRes.json()) as Array<{
@@ -587,14 +739,18 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
             if (items[0]?.lat && items[0]?.lon) {
               finalLat = Number(items[0].lat);
               finalLon = Number(items[0].lon);
-              resolutionSource = 'Live Nominatim + AI';
-              if (items[0].address?.postcode) {
-                resolved.nipostSixDigitPostcode = items[0].address.postcode;
-              }
+              resolutionSource = 'Live Nominatim + NIPOST';
+              geoInfo = {
+                lat: finalLat,
+                lng: finalLon,
+                formattedAddress: items[0].display_name,
+                postalCode: items[0].address?.postcode,
+                source: 'Nominatim',
+              };
             }
           }
         } catch {
-          // Keep Gemini-grounded fallback coordinates if Nominatim times out
+          // Keep Gemini coordinates
         }
       }
 
@@ -612,52 +768,89 @@ Reference facts for Kwara State & Ilorin NIPOST postcodes:
       const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
       const latScaled = Math.abs(Math.round(finalLat * 10000));
       const lonScaled = Math.abs(Math.round(finalLon * 10000));
-      const dLetter = letters[Math.floor((latScaled + lonScaled) / 17) % letters.length];
+      const dLetter =
+        letters[Math.floor((latScaled + lonScaled) / 17) % letters.length];
       const dNum = String((latScaled % 89) + 10).padStart(2, '0');
       const areaA = letters[Math.floor(latScaled / 7) % letters.length];
       const areaB = letters[Math.floor(lonScaled / 7) % letters.length];
-      const bldgNum = String(((latScaled + lonScaled) % 89) + 10).padStart(2, '0');
+      const bldgNum = String(((latScaled + lonScaled) % 89) + 10).padStart(
+        2,
+        '0'
+      );
 
       const digitalPostcode = `${statePrefix} ${lgaDigits} ${dLetter}${dNum} ${areaA}${areaB} ${bldgNum}`;
       const formattedCoords = `${finalLat.toFixed(4)}° N, ${finalLon.toFixed(4)}° E`;
 
       const sixDigit =
-        nominatimData?.postcode && /^\d{6}$/.test(nominatimData.postcode)
-          ? nominatimData.postcode
+        geoInfo?.postalCode && /^\d{6}$/.test(geoInfo.postalCode)
+          ? geoInfo.postalCode
           : resolved.nipostSixDigitPostcode;
+
+      // 4. Match nearest appropriate Kwara Responder Asset
+      const lowerSummary = `${trimmedText} ${resolved.incidentType}`.toLowerCase();
+      const isFire =
+        lowerSummary.includes('fire') ||
+        lowerSummary.includes('smoke') ||
+        lowerSummary.includes('burn');
+      const eligibleUnits = ILORIN_RESPONDER_ASSETS.filter((u) => {
+        if (isFire) return u.category === 'Fire Service';
+        return u.category === 'Hospital' || u.category === 'Ambulance Bay';
+      });
+      const rankedUnits = (
+        eligibleUnits.length > 0 ? eligibleUnits : ILORIN_RESPONDER_ASSETS
+      )
+        .map((u) => ({
+          unit: u,
+          dist: haversineKm(u.latitude, u.longitude, finalLat, finalLon),
+        }))
+        .sort((a, b) => a.dist - b.dist);
+
+      const bestUnit = rankedUnits[0];
+      const distanceKm = bestUnit ? bestUnit.dist : 3.1;
+      const etaMinutes = Math.max(3, Math.round((distanceKm / 30) * 60) + 2);
+      const matchedUnitName = bestUnit
+        ? bestUnit.unit.name
+        : 'UITH Emergency Unit';
+      const unitLat = bestUnit ? bestUnit.unit.latitude : 8.5062;
+      const unitLng = bestUnit ? bestUnit.unit.longitude : 4.642;
 
       const responderSms = `HELPME-CAD [${resolved.severity}] ${resolved.incidentType.toUpperCase()} | DIGITAL: ${digitalPostcode} | NIPOST: ${sixDigit} (${finalLat.toFixed(
         4
       )}N, ${finalLon.toFixed(4)}E) | ${resolved.polygonLandmark}, ${
         resolved.lgaName
-      }. ACCESS: ${resolved.accessNote} Unit: ${resolved.matchedUnit}. ETA ${
-        resolved.etaMinutes
-      }m.`;
+      }. ACCESS: ${resolved.accessNote} Unit: ${matchedUnitName}. ETA ${etaMinutes}m.`;
 
       return res.json({
-        channelLabel: hasCoords ? 'Live Device GPS' : channelLabel,
+        channelLabel: hasCoords ? 'Live Map / GPS' : channelLabel,
         languageTag: resolved.languageTag,
         rawInput: trimmedText
           ? `“${trimmedText}”`
-          : `Live GPS (${finalLat.toFixed(4)}°, ${finalLon.toFixed(4)}°)`,
+          : `Map Pin (${finalLat.toFixed(4)}°, ${finalLon.toFixed(4)}°)`,
         translatedSummary: resolved.translatedSummary,
         severity: resolved.severity,
         incidentType: resolved.incidentType,
         postcode: digitalPostcode,
         nipostSixDigit: sixDigit,
+        plusCode: geoInfo?.plusCode,
+        formattedAddress: geoInfo?.formattedAddress,
+        placeId: geoInfo?.placeId,
         lga: resolved.lgaName,
         coordinates: formattedCoords,
+        lat: finalLat,
+        lng: finalLon,
+        unitLat,
+        unitLng,
         polygonLandmark:
-          nominatimData?.road && nominatimData?.suburb
-            ? `${nominatimData.road} · ${nominatimData.suburb}`
-            : resolved.polygonLandmark,
+          geoInfo?.formattedAddress?.split(',').slice(0, 2).join(' · ') ||
+          resolved.polygonLandmark,
         accessNote: resolved.accessNote,
-        matchedUnit: resolved.matchedUnit,
-        etaMinutes: resolved.etaMinutes,
-        distanceKm: resolved.distanceKm,
+        matchedUnit: matchedUnitName,
+        etaMinutes,
+        distanceKm,
         responderSms,
         callerFirstAid: resolved.callerFirstAid,
         resolutionSource,
+        mapsQuotaExceeded,
         resolvedAt: new Date().toISOString(),
       });
     } catch (err) {

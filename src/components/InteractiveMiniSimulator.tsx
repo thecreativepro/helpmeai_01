@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -16,128 +16,230 @@ import {
   Square,
   Truck,
 } from 'lucide-react';
+import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
   SIMULATOR_SCENARIOS,
   type SimulatorScenario,
 } from '../data/helpmeLandingData.ts';
+import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions.ts';
+import { GoogleDispatchMap } from './GoogleDispatchMap.tsx';
 
 interface InteractiveMiniSimulatorProps {
   activeScenarioId: SimulatorScenario['id'];
   replayTrigger: number;
+  hasMapsKey: boolean;
   onSelectScenario: (id: SimulatorScenario['id']) => void;
   onReplay: () => void;
 }
 
-function buildLocalFallbackScenario(inputText: string): SimulatorScenario {
-  const lower = inputText.toLowerCase();
+interface PlaceSelectionPayload {
+  label: string;
+  lat: number;
+  lng: number;
+  formattedAddress?: string;
+  googlePostalCode?: string;
+  plusCode?: string;
+  placeId?: string;
+}
 
+interface PlacesSuggestionsListProps {
+  query: string;
+  open: boolean;
+  onSelectPlace: (place: PlaceSelectionPayload) => void;
+}
+
+const PlacesSuggestionsList: React.FC<PlacesSuggestionsListProps> = ({
+  query,
+  open,
+  onSelectPlace,
+}) => {
+  const placesLib = useMapsLibrary('places');
+  const { suggestions, resetSession } = useAutocompleteSuggestions(query, open);
+
+  if (!open || suggestions.length === 0) return null;
+
+  const handlePick = async (
+    suggestion: google.maps.places.AutocompleteSuggestion
+  ) => {
+    if (!placesLib || !suggestion.placePrediction) return;
+    const predText = suggestion.placePrediction.text.text;
+    const place = suggestion.placePrediction.toPlace();
+    try {
+      await place.fetchFields({
+        fields: [
+          'displayName',
+          'formattedAddress',
+          'location',
+          'postalAddress',
+          'plusCode',
+        ],
+      });
+      const loc = place.location;
+      if (loc) {
+        onSelectPlace({
+          label: place.formattedAddress || place.displayName || predText,
+          lat: loc.lat(),
+          lng: loc.lng(),
+          formattedAddress: place.formattedAddress ?? undefined,
+          googlePostalCode: place.postalAddress?.postalCode ?? undefined,
+          plusCode:
+            place.plusCode?.compoundCode ||
+            place.plusCode?.globalCode ||
+            undefined,
+          placeId: place.id ?? undefined,
+        });
+      }
+      resetSession();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('OVER_QUERY_LIMIT') ||
+        msg.includes('429')
+      ) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+      }
+      console.error('Place detail fetch halted:', err);
+    }
+  };
+
+  return (
+    <ul
+      role="listbox"
+      aria-label="Google Maps address suggestions"
+      className="mt-1.5 bg-white border border-slate-200 rounded-xl shadow-md divide-y divide-slate-100 overflow-hidden"
+    >
+      {suggestions.map((suggestion) => {
+        const pred = suggestion.placePrediction;
+        if (!pred) return null;
+        return (
+          <li key={pred.placeId || pred.text.text}>
+            <button
+              type="button"
+              onClick={() => {
+                void handlePick(suggestion);
+              }}
+              className="w-full px-4 py-2.5 text-left text-xs sm:text-sm text-[#0F172A] hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+            >
+              <MapPin
+                className="w-3.5 h-3.5 text-[#DC2626] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">{pred.text.text}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+function buildLocalFallbackScenario(
+  inputText: string,
+  coords?: { lat: number; lng: number }
+): SimulatorScenario {
+  const lower = inputText.toLowerCase();
   const isFire =
     lower.includes('fire') ||
     lower.includes('smoke') ||
     lower.includes('burn') ||
-    lower.includes('ina') ||
     lower.includes('sabo');
-
   const isRta =
     lower.includes('car') ||
     lower.includes('crash') ||
-    lower.includes('collision') ||
-    lower.includes('trapped') ||
     lower.includes('flyover') ||
     lower.includes('post office') ||
-    lower.includes('challenge') ||
-    lower.includes('accident');
-
+    lower.includes('challenge');
   const isMaternal =
     lower.includes('pregnant') ||
     lower.includes('bleed') ||
     lower.includes('okada') ||
-    lower.includes('labor') ||
-    lower.includes('baby') ||
-    lower.includes('tanke') ||
-    lower.includes('tipper');
+    lower.includes('tanke');
 
   let postcode = 'KW 07 A09 DB 09';
   let nipostSixDigit = '240103';
   let lga = 'Ilorin South LGA';
-  let coordinates = '8.4796° N, 4.6112° E';
-  let polygonLandmark = 'Tanke Tipper Garage · University Rd Axis';
-  let accessNote =
-    'Avoid inner market stall lane; stage responder unit on outer University Road shoulder.';
+  let lat = coords?.lat ?? 8.4796;
+  let lng = coords?.lng ?? 4.6112;
+  let polygonLandmark = 'Tanke Tipper Garage · University Rd';
+  let accessNote = 'Stage ambulance on eastbound University Rd shoulder.';
+  let matchedUnit = 'Tanke Ambulance Bay → UITH';
+  let unitLat = 8.4805;
+  let unitLng = 4.605;
 
-  if (lower.includes('sabo') || lower.includes('maraba')) {
+  if (lower.includes('sabo') || lower.includes('maraba') || isFire) {
     postcode = 'KW 06 B14 EC 04';
     nipostSixDigit = '240223';
     lga = 'Ilorin East LGA';
-    coordinates = '8.4974° N, 4.5685° E';
-    polygonLandmark = 'Sabo Line Market · Residential Compound Sector';
-    accessNote =
-      'Narrow residential alley; stage heavy unit on Maraba–Sabo arterial and extend line.';
+    lat = coords?.lat ?? 8.4974;
+    lng = coords?.lng ?? 4.5685;
+    polygonLandmark = 'Sabo Line Market Sector';
+    accessNote = 'Stage fire unit on Maraba–Sabo road; extend 60m hose.';
+    matchedUnit = 'Kwara State Fire Service HQ';
+    unitLat = 8.491;
+    unitLng = 4.5535;
   } else if (lower.includes('post office') || lower.includes('challenge')) {
     postcode = 'KW 08 C03 WA 12';
     nipostSixDigit = '240001';
     lga = 'Ilorin West LGA';
-    coordinates = '8.4932° N, 4.5498° E';
-    polygonLandmark = 'Post Office Flyover · Challenge Southbound Ramp';
-    accessNote =
-      'Elevated concrete span; approach via Ahmadu Bello Way contra-flow lane.';
-  } else if (lower.includes('gra') || lower.includes('ahmadu')) {
-    postcode = 'KW 07 G04 SC 11';
-    nipostSixDigit = '240212';
-    lga = 'Ilorin South LGA';
-    coordinates = '8.4820° N, 4.5768° E';
-    polygonLandmark = 'G.R.A. · Ahmadu Bello Avenue';
-    accessNote =
-      'Wide paved avenues with low traffic friction; direct ambulance turnaround.';
+    lat = coords?.lat ?? 8.4932;
+    lng = coords?.lng ?? 4.5498;
+    polygonLandmark = 'Post Office Flyover · Challenge';
+    accessNote = 'Use Ahmadu Bello Way contra-flow approach.';
+    matchedUnit = 'General Hospital Ilorin ALS';
+    unitLat = 8.4852;
+    unitLng = 4.5315;
   } else if (lower.includes('adewole')) {
     postcode = 'KW 08 D11 WB 06';
     nipostSixDigit = '240243';
     lga = 'Ilorin West LGA';
-    coordinates = '8.4738° N, 4.5245° E';
+    lat = coords?.lat ?? 8.4738;
+    lng = coords?.lng ?? 4.5245;
     polygonLandmark = 'Adewole Housing Estate';
-    accessNote = 'Paved residential estate roads; enter via Adewole Gate axis.';
+    accessNote = 'Enter via Adewole Gate paved avenue.';
+    matchedUnit = 'General Hospital Ilorin ALS';
+    unitLat = 8.4852;
+    unitLng = 4.5315;
   }
 
+  const coordinates = `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`;
   const severity: SimulatorScenario['severity'] =
     isFire || isMaternal ? 'CRITICAL' : 'URGENT';
   const incidentType = isFire
-    ? 'Structural Fire & Smoke Hazard'
+    ? 'Structural Fire'
     : isMaternal
       ? 'Maternal Trauma & Hemorrhage'
       : isRta
-        ? 'Multi-Vehicle RTA & Extrication'
-        : 'Acute Medical / Trauma Response';
-  const matchedUnit = isFire
-    ? 'Kwara State Fire Service HQ (Pumper 02)'
-    : isRta
-      ? 'General Hospital Ilorin ALS + Rescue Unit'
-      : 'UITH Trauma & Rapid Response Team';
+        ? 'Multi-Vehicle RTA'
+        : 'Acute Emergency';
 
   return {
     id: 'tanke-maternal',
-    tabTitle: 'Custom Intake Simulation',
-    channelLabel: 'Live Simulator Input',
-    languageTag: 'English / Local Context → Dispatch',
+    tabTitle: 'Offline Fallback',
+    channelLabel: 'Local Spatial Table',
+    languageTag: 'English → Dispatch',
     rawInput: `“${inputText.trim()}”`,
-    translatedSummary: `Triaged caller report near ${polygonLandmark}: ${inputText.trim()}`,
+    translatedSummary: `Triaged near ${polygonLandmark}: ${inputText.trim()}`,
     severity,
     incidentType,
     postcode,
     nipostSixDigit,
-    resolutionSource: `NIPOST District ${nipostSixDigit}`,
+    resolutionSource: `NIPOST ${nipostSixDigit}`,
     lga,
     coordinates,
+    lat,
+    lng,
     polygonLandmark,
     accessNote,
     matchedUnit,
-    etaMinutes: isFire ? 6 : isRta ? 7 : 8,
-    distanceKm: isFire ? 2.1 : isRta ? 2.4 : 3.2,
-    responderSms: `HELPME-CAD [${severity}] ${incidentType.toUpperCase()} | DIGITAL: ${postcode} | NIPOST: ${nipostSixDigit} (${coordinates}) | ${polygonLandmark}, ${lga}. ACCESS: ${accessNote} Unit: ${matchedUnit}.`,
+    unitLat,
+    unitLng,
+    etaMinutes: 6,
+    distanceKm: 2.1,
+    responderSms: `HELPME-CAD [${severity}] ${incidentType.toUpperCase()} | ${postcode} | NIPOST ${nipostSixDigit} (${coordinates}) | ${polygonLandmark}. Unit: ${matchedUnit}.`,
     callerFirstAid: isFire
-      ? 'Fire Service is en route. Move everyone outside immediately, stay low below smoke, and do not re-enter.'
-      : isMaternal
-        ? 'Ambulance is en route. Keep the patient lying gently on her left side, keep her warm, and apply clean light pressure to external bleeding.'
-        : 'Emergency unit is en route. Keep the area clear and avoid moving injured persons unnecessarily.',
+      ? 'Fire Service is en route. Evacuate outdoors and stay low under smoke.'
+      : 'Unit is en route. Keep the patient calm and avoid unnecessary movement.',
   };
 }
 
@@ -165,12 +267,23 @@ interface SpeechRecognitionLike {
 
 export const InteractiveMiniSimulator: React.FC<
   InteractiveMiniSimulatorProps
-> = ({ activeScenarioId, replayTrigger, onSelectScenario, onReplay }) => {
+> = ({
+  activeScenarioId,
+  replayTrigger,
+  hasMapsKey,
+  onSelectScenario,
+  onReplay,
+}) => {
   const [revealedStage, setRevealedStage] = useState<number>(4);
   const [copiedSms, setCopiedSms] = useState(false);
   const [customInput, setCustomInput] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [customScenario, setCustomScenario] =
     useState<SimulatorScenario | null>(null);
+  const [routeMetrics, setRouteMetrics] = useState<{
+    distanceKm: number;
+    etaMinutes: number;
+  } | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [isResolvingLive, setIsResolvingLive] = useState(false);
   const [voiceNoteStatus, setVoiceNoteStatus] = useState<string | null>(null);
@@ -181,7 +294,14 @@ export const InteractiveMiniSimulator: React.FC<
   const presetScenario =
     SIMULATOR_SCENARIOS.find((s) => s.id === activeScenarioId) ??
     SIMULATOR_SCENARIOS[0];
-  const scenario = customScenario ?? presetScenario;
+  const baseScenario = customScenario ?? presetScenario;
+  const scenario: SimulatorScenario = routeMetrics
+    ? {
+        ...baseScenario,
+        distanceKm: routeMetrics.distanceKm,
+        etaMinutes: routeMetrics.etaMinutes,
+      }
+    : baseScenario;
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -193,9 +313,9 @@ export const InteractiveMiniSimulator: React.FC<
     setRevealedStage(1);
     setCopiedSms(false);
 
-    const t2 = window.setTimeout(() => setRevealedStage(2), 450);
-    const t3 = window.setTimeout(() => setRevealedStage(3), 900);
-    const t4 = window.setTimeout(() => setRevealedStage(4), 1350);
+    const t2 = window.setTimeout(() => setRevealedStage(2), 350);
+    const t3 = window.setTimeout(() => setRevealedStage(3), 700);
+    const t4 = window.setTimeout(() => setRevealedStage(4), 1050);
     timersRef.current = [t2, t3, t4];
   };
 
@@ -218,74 +338,100 @@ export const InteractiveMiniSimulator: React.FC<
     };
   }, []);
 
-  const resolveRealtimePostcode = async (payload: {
-    reportText?: string;
-    latitude?: number;
-    longitude?: number;
-    channelLabel?: string;
-  }) => {
-    setIsResolvingLive(true);
-    setVoiceNoteStatus(null);
-    clearTimers();
-    setRevealedStage(2);
+  const resolveRealtimePostcode = useCallback(
+    async (payload: {
+      reportText?: string;
+      latitude?: number;
+      longitude?: number;
+      channelLabel?: string;
+      formattedAddress?: string;
+      googlePostalCode?: string;
+      plusCode?: string;
+      placeId?: string;
+    }) => {
+      setIsResolvingLive(true);
+      setVoiceNoteStatus(null);
+      setRouteMetrics(null);
+      setShowSuggestions(false);
+      clearTimers();
+      setRevealedStage(2);
 
-    try {
-      const response = await fetch('/api/resolve-postcode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      try {
+        const response = await fetch('/api/resolve-postcode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || 'Live postcode lookup failed');
+        const data = await response.json();
+        if (response.status === 429 || data?.mapsQuotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        }
+        if (!response.ok) {
+          throw new Error(data?.error || 'Live postcode lookup failed');
+        }
+
+        const liveScenario: SimulatorScenario = {
+          id: 'tanke-maternal',
+          tabTitle: 'Live Resolved Dispatch',
+          channelLabel: data.channelLabel || 'Live Intake',
+          languageTag: data.languageTag || 'Verified Dispatch',
+          rawInput: data.rawInput,
+          translatedSummary: data.translatedSummary,
+          severity: data.severity || 'URGENT',
+          incidentType: data.incidentType || 'Emergency Response',
+          postcode: data.postcode,
+          nipostSixDigit: data.nipostSixDigit,
+          plusCode: data.plusCode,
+          formattedAddress: data.formattedAddress,
+          placeId: data.placeId,
+          resolutionSource: data.resolutionSource || 'Google Maps + NIPOST',
+          lga: data.lga,
+          coordinates: data.coordinates,
+          lat: data.lat ?? 8.4796,
+          lng: data.lng ?? 4.6112,
+          polygonLandmark: data.polygonLandmark,
+          accessNote: data.accessNote,
+          matchedUnit: data.matchedUnit,
+          unitLat: data.unitLat ?? 8.5062,
+          unitLng: data.unitLng ?? 4.642,
+          etaMinutes: data.etaMinutes ?? 8,
+          distanceKm: data.distanceKm ?? 3.1,
+          responderSms: data.responderSms,
+          callerFirstAid: data.callerFirstAid,
+        };
+
+        setCustomScenario(liveScenario);
+        setRevealedStage(4);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to reach live resolver';
+        if (payload.reportText) {
+          setCustomScenario(
+            buildLocalFallbackScenario(
+              payload.reportText,
+              payload.latitude && payload.longitude
+                ? { lat: payload.latitude, lng: payload.longitude }
+                : undefined
+            )
+          );
+          setVoiceNoteStatus(`Offline fallback active (${msg}).`);
+        } else {
+          setVoiceNoteStatus(msg);
+        }
+        setRevealedStage(4);
+      } finally {
+        setIsResolvingLive(false);
       }
-
-      const liveScenario: SimulatorScenario = {
-        id: 'tanke-maternal',
-        tabTitle: 'Live Resolved Dispatch',
-        channelLabel: data.channelLabel || 'Live Intake',
-        languageTag: data.languageTag || 'Verified Dispatch',
-        rawInput: data.rawInput,
-        translatedSummary: data.translatedSummary,
-        severity: data.severity || 'URGENT',
-        incidentType: data.incidentType || 'Emergency Response',
-        postcode: data.postcode,
-        nipostSixDigit: data.nipostSixDigit,
-        resolutionSource: data.resolutionSource || 'Live Nominatim + AI',
-        lga: data.lga,
-        coordinates: data.coordinates,
-        polygonLandmark: data.polygonLandmark,
-        accessNote: data.accessNote,
-        matchedUnit: data.matchedUnit,
-        etaMinutes: data.etaMinutes ?? 8,
-        distanceKm: data.distanceKm ?? 3.1,
-        responderSms: data.responderSms,
-        callerFirstAid: data.callerFirstAid,
-      };
-
-      setCustomScenario(liveScenario);
-      setRevealedStage(4);
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to reach live resolver';
-      if (payload.reportText) {
-        setCustomScenario(buildLocalFallbackScenario(payload.reportText));
-        setVoiceNoteStatus(
-          `Using offline Kwara spatial table (${msg}).`
-        );
-      } else {
-        setVoiceNoteStatus(msg);
-      }
-      setRevealedStage(4);
-    } finally {
-      setIsResolvingLive(false);
-    }
-  };
+    },
+    []
+  );
 
   const handleSelectPreset = (id: SimulatorScenario['id']) => {
     setCustomScenario(null);
+    setRouteMetrics(null);
     setVoiceNoteStatus(null);
+    setShowSuggestions(false);
     onSelectScenario(id);
   };
 
@@ -305,7 +451,7 @@ export const InteractiveMiniSimulator: React.FC<
 
     if (!navigator.geolocation) {
       setVoiceNoteStatus(
-        'Device GPS is unavailable in this browser. Type any Kwara street or landmark instead.'
+        'Device GPS unavailable. Type a street or tap the map.'
       );
       return;
     }
@@ -326,12 +472,32 @@ export const InteractiveMiniSimulator: React.FC<
         setIsResolvingLive(false);
         setRevealedStage(4);
         setVoiceNoteStatus(
-          'Location permission was denied or blocked in preview. Type any street, estate, or landmark (e.g. "Adewole Estate, Ilorin") for real-time lookup.'
+          'Location permission blocked. Type an address or click directly on the map.'
         );
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
+
+  const handleMapPinDrop = useCallback(
+    (lat: number, lng: number) => {
+      if (isResolvingLive) return;
+      void resolveRealtimePostcode({
+        latitude: lat,
+        longitude: lng,
+        reportText: customInput.trim() || undefined,
+        channelLabel: 'Map Pin Drop',
+      });
+    },
+    [isResolvingLive, customInput, resolveRealtimePostcode]
+  );
+
+  const handleRouteComputed = useCallback(
+    (metrics: { distanceKm: number; etaMinutes: number }) => {
+      setRouteMetrics(metrics);
+    },
+    []
+  );
 
   const toggleVoiceCapture = () => {
     setVoiceNoteStatus(null);
@@ -359,7 +525,7 @@ export const InteractiveMiniSimulator: React.FC<
 
     if (!SpeechCtor) {
       setVoiceNoteStatus(
-        'Live microphone speech-to-text requires Chrome/Edge. Type any Kwara report below or use Live GPS.'
+        'Voice capture requires Chrome/Edge. Type below or click on the map.'
       );
       return;
     }
@@ -378,18 +544,14 @@ export const InteractiveMiniSimulator: React.FC<
       };
       recognition.onerror = () => {
         setIsListening(false);
-        setVoiceNoteStatus(
-          'Microphone permission blocked or unavailable—type any Kwara report below.'
-        );
+        setVoiceNoteStatus('Microphone blocked. Type below or click the map.');
       };
       recognition.start();
       speechRef.current = recognition;
       setIsListening(true);
     } catch {
       setIsListening(false);
-      setVoiceNoteStatus(
-        'Could not start microphone—type any Kwara report below.'
-      );
+      setVoiceNoteStatus('Could not start microphone.');
     }
   };
 
@@ -428,24 +590,15 @@ export const InteractiveMiniSimulator: React.FC<
       id="live-demo"
       className="scroll-mt-16 bg-[#F8FAFC] border-b border-slate-200"
     >
-      <div className="max-w-7xl mx-auto px-6 py-16 lg:py-24">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-2xl">
+      <div className="max-w-7xl mx-auto px-6 py-12 lg:py-16">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
             <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide">
-              Interactive Dispatch Mini-Simulator
+              Live Dispatch + Google Maps Simulator
             </p>
-            <h2
-              className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]"
-              style={{ textWrap: 'balance' }}
-            >
-              Watch a Kwara emergency resolve in real time.
+            <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
+              Resolve any Kwara address, postcode & route live.
             </h2>
-            <p className="mt-2.5 text-sm sm:text-base text-slate-600 leading-relaxed">
-              Click any preset Ilorin scenario, type any Nigerian street or
-              landmark, or tap <strong>Use Live GPS</strong> to resolve live
-              coordinates, NIPOST district codes, and digital building grid
-              postcodes.
-            </p>
           </div>
 
           <button
@@ -454,6 +607,7 @@ export const InteractiveMiniSimulator: React.FC<
               if (customScenario && customInput.trim()) {
                 void resolveRealtimePostcode({ reportText: customInput.trim() });
               } else {
+                setRouteMetrics(null);
                 onReplay();
               }
             }}
@@ -463,15 +617,15 @@ export const InteractiveMiniSimulator: React.FC<
               className={`w-3.5 h-3.5 ${isAnimating ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            {isAnimating ? 'Resolving Live...' : 'Replay Pipeline'}
+            {isAnimating ? 'Resolving...' : 'Replay'}
           </button>
         </div>
 
-        {/* 3 Scenario Selector Tabs */}
+        {/* 3 Preset Tabs */}
         <div
           role="tablist"
           aria-label="Kwara Emergency Scenarios"
-          className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-3"
+          className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3"
         >
           {SIMULATOR_SCENARIOS.map((item) => {
             const isSelected = !customScenario && item.id === scenario.id;
@@ -482,7 +636,7 @@ export const InteractiveMiniSimulator: React.FC<
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleSelectPreset(item.id)}
-                className={`text-left p-4 rounded-xl border transition-colors ${
+                className={`text-left p-3.5 rounded-xl border transition-colors ${
                   isSelected
                     ? 'bg-white border-[#0F172A] shadow-xs'
                     : 'bg-white/75 border-slate-200 hover:bg-white hover:border-slate-300'
@@ -502,7 +656,7 @@ export const InteractiveMiniSimulator: React.FC<
                     {item.severity}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs">
                   <span className="font-mono text-slate-500">
                     {item.postcode} · {item.nipostSixDigit}
                   </span>
@@ -516,150 +670,133 @@ export const InteractiveMiniSimulator: React.FC<
           })}
         </div>
 
-        {/* Live GPS + Real-Time Address / Voice Input Bar */}
-        <form
-          onSubmit={handleRunCustom}
-          className="mt-4 bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-        >
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleUseLiveGps}
-              disabled={isResolvingLive}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-50 text-[#059669] hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
-            >
-              <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
-              Use Live GPS
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleVoiceCapture}
-              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                isListening
-                  ? 'bg-[#DC2626] text-white border-[#DC2626]'
-                  : 'bg-slate-50 text-[#0F172A] border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {isListening ? (
-                <>
-                  <Square
-                    className="w-3.5 h-3.5 fill-current"
-                    aria-hidden="true"
-                  />
-                  Stop & Run
-                </>
-              ) : (
-                <>
-                  <Mic
-                    className="w-3.5 h-3.5 text-[#1E3A8A]"
-                    aria-hidden="true"
-                  />
-                  Speak Note
-                </>
-              )}
-            </button>
-          </div>
-
-          <input
-            type="text"
-            value={customInput}
-            onChange={(e) => setCustomInput(e.target.value)}
-            placeholder="Type any real street or landmark (e.g. 'Fire at Adewole Estate, Ilorin' or 'Accident at Fate Road')..."
-            aria-label="Real-time Nigerian address or emergency report"
-            className="flex-1 px-3 py-2 text-sm text-[#0F172A] bg-transparent placeholder:text-slate-400 focus:outline-none"
-          />
-
-          <button
-            type="submit"
-            disabled={!customInput.trim() || isResolvingLive}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+        {/* Real-Time Search + GPS + Voice Input + Google Places Suggestions */}
+        <div className="mt-3">
+          <form
+            onSubmit={handleRunCustom}
+            className="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
           >
-            <Send className="w-3.5 h-3.5" aria-hidden="true" />
-            {isResolvingLive ? 'Resolving...' : 'Resolve Postcode'}
-          </button>
-        </form>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleUseLiveGps}
+                disabled={isResolvingLive}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-50 text-[#059669] hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                Live GPS
+              </button>
 
-        {voiceNoteStatus && (
-          <p className="mt-2 text-xs text-amber-700 px-1">{voiceNoteStatus}</p>
-        )}
+              <button
+                type="button"
+                onClick={toggleVoiceCapture}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                  isListening
+                    ? 'bg-[#DC2626] text-white border-[#DC2626]'
+                    : 'bg-slate-50 text-[#0F172A] border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <Square
+                      className="w-3.5 h-3.5 fill-current"
+                      aria-hidden="true"
+                    />
+                    Stop
+                  </>
+                ) : (
+                  <>
+                    <Mic
+                      className="w-3.5 h-3.5 text-[#1E3A8A]"
+                      aria-hidden="true"
+                    />
+                    Speak
+                  </>
+                )}
+              </button>
+            </div>
 
-        {/* Animated 4-Stage Pipeline Workspace */}
-        <div className="mt-5 bg-white border border-slate-200 rounded-xl p-6 lg:p-8 flex flex-col gap-6">
-          {/* Progress Rail */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pb-5 border-b border-slate-200">
-            {[
-              { step: 1, label: '01. Transcription' },
-              { step: 2, label: '02. Severity Badge' },
-              { step: 3, label: '03. Postcode Lock' },
-              { step: 4, label: '04. Responder SMS' },
-            ].map((stage) => {
-              const active = revealedStage >= stage.step;
-              const current =
-                (revealedStage === stage.step && isAnimating) ||
-                (isResolvingLive && stage.step === 3);
-              return (
-                <div
-                  key={stage.step}
-                  className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-all duration-200 flex items-center justify-between ${
-                    active
-                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                      : 'bg-slate-50 text-slate-400 border-slate-200'
-                  }`}
-                >
-                  <span>{stage.label}</span>
-                  <span className="font-mono text-[11px]">
-                    {current ? 'Resolving' : active ? 'Done' : 'Queued'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+            <input
+              type="text"
+              value={customInput}
+              onFocus={() => setShowSuggestions(true)}
+              onChange={(e) => {
+                setCustomInput(e.target.value);
+                setShowSuggestions(true);
+              }}
+              placeholder="Search Nigerian place or describe emergency (e.g. 'Adewole Estate, Ilorin')..."
+              aria-label="Real-time Nigerian address or emergency report"
+              className="flex-1 px-3 py-1.5 text-sm text-[#0F172A] bg-transparent placeholder:text-slate-400 focus:outline-none"
+            />
 
-          {/* Stages 1, 2, 3 Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Stage 1: Transcription & Translation */}
+            <button
+              type="submit"
+              disabled={!customInput.trim() || isResolvingLive}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              {isResolvingLive ? 'Resolving...' : 'Resolve'}
+            </button>
+          </form>
+
+          {hasMapsKey && (
+            <PlacesSuggestionsList
+              query={customInput}
+              open={showSuggestions}
+              onSelectPlace={(place) => {
+                setCustomInput(place.label);
+                setShowSuggestions(false);
+                void resolveRealtimePostcode({
+                  reportText: place.label,
+                  latitude: place.lat,
+                  longitude: place.lng,
+                  formattedAddress: place.formattedAddress,
+                  googlePostalCode: place.googlePostalCode,
+                  plusCode: place.plusCode,
+                  placeId: place.placeId,
+                  channelLabel: 'Google Places Lock',
+                });
+              }}
+            />
+          )}
+
+          {voiceNoteStatus && (
+            <p className="mt-2 text-xs text-amber-700 px-1">{voiceNoteStatus}</p>
+          )}
+        </div>
+
+        {/* Main Workspace: Compact Pipeline + Live Google Map */}
+        <div className="mt-4 bg-white border border-slate-200 rounded-xl p-5 lg:p-6 flex flex-col gap-5">
+          {/* 3-Card Stage Row: Intake, Triage, Postcode Lock */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Stage 1: Intake */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
-                revealedStage >= 1
-                  ? 'opacity-100 translate-y-0'
-                  : 'opacity-30 translate-y-1'
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+                revealedStage >= 1 ? 'opacity-100' : 'opacity-30'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A]">
-                  <Mic className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
-                  1. Caller Intake
-                </span>
+                <span className="font-bold text-[#0F172A]">1. Intake</span>
                 <span className="font-mono text-[11px] text-slate-500">
                   {scenario.channelLabel}
                 </span>
               </div>
-              <p className="mt-3 text-sm font-medium text-[#0F172A] leading-relaxed">
+              <p className="mt-2 text-xs sm:text-sm font-medium text-[#0F172A] leading-snug">
                 {scenario.rawInput}
               </p>
-              <div className="mt-3 pt-3 border-t border-slate-200">
-                <p className="text-[11px] font-mono text-[#1E3A8A]">
-                  {scenario.languageTag}
-                </p>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                  {scenario.translatedSummary}
-                </p>
-              </div>
+              <p className="mt-2 pt-2 border-t border-slate-200 text-xs text-slate-600 leading-snug">
+                {scenario.translatedSummary}
+              </p>
             </div>
 
-            {/* Stage 2: Severity Classification */}
+            {/* Stage 2: Triage */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
-                revealedStage >= 2
-                  ? 'opacity-100 translate-y-0'
-                  : 'opacity-25 translate-y-1'
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+                revealedStage >= 2 ? 'opacity-100' : 'opacity-25'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#0F172A]">
-                  2. Autonomous Triage
-                </span>
+                <span className="font-bold text-[#0F172A]">2. Triage</span>
                 {revealedStage >= 2 && (
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded border ${
@@ -677,153 +814,160 @@ export const InteractiveMiniSimulator: React.FC<
                   </span>
                 )}
               </div>
-
-              <p className="mt-3 text-base font-bold text-[#0F172A]">
+              <p className="mt-2 text-sm font-bold text-[#0F172A]">
                 {scenario.incidentType}
               </p>
-              <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-500">Assigned Unit</span>
-                <span className="font-semibold text-[#0F172A] text-right">
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">Unit</span>
+                <span className="font-semibold text-[#0F172A] text-right truncate">
                   {scenario.matchedUnit}
                 </span>
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-500">Response Distance & ETA</span>
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500">Road Route</span>
                 <span className="font-mono font-semibold text-[#059669] tabular-nums">
                   {scenario.distanceKm} km · {scenario.etaMinutes} min
                 </span>
               </div>
             </div>
 
-            {/* Stage 3: Real-Time Resolved Postcode */}
+            {/* Stage 3: Postcode Lock */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
                 revealedStage >= 3 || isResolvingLive
-                  ? 'opacity-100 translate-y-0'
-                  : 'opacity-25 translate-y-1'
+                  ? 'opacity-100'
+                  : 'opacity-25'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A]">
+                <span className="inline-flex items-center gap-1 font-bold text-[#0F172A]">
                   <MapPin
                     className="w-3.5 h-3.5 text-[#059669]"
                     aria-hidden="true"
                   />
-                  3. Resolved Postcode
+                  3. Postcode Lock
                 </span>
                 <span className="font-mono text-[11px] text-[#059669] font-semibold">
                   {isResolvingLive
-                    ? 'Resolving Live...'
+                    ? 'Resolving...'
                     : scenario.resolutionSource ?? 'Live Lock'}
                 </span>
               </div>
 
-              <p className="mt-3 font-mono text-2xl font-bold text-[#059669] tracking-tight tabular-nums">
+              <p className="mt-2 font-mono text-2xl font-bold text-[#059669] tracking-tight tabular-nums">
                 {isResolvingLive ? 'Resolving...' : scenario.postcode}
               </p>
-              <p className="mt-1 font-mono text-xs text-slate-600 tabular-nums">
-                NIPOST: {scenario.nipostSixDigit ?? '240103'} ·{' '}
-                {scenario.coordinates} · {scenario.lga}
+              <p className="mt-0.5 font-mono text-[11px] text-slate-600 tabular-nums">
+                NIPOST {scenario.nipostSixDigit ?? '240103'}
+                {scenario.plusCode ? ` · ${scenario.plusCode}` : ''} ·{' '}
+                {scenario.coordinates}
               </p>
 
-              <div className="mt-3 pt-3 border-t border-slate-200">
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200">
                 <p className="text-xs font-semibold text-[#0F172A]">
-                  {scenario.polygonLandmark}
+                  {scenario.polygonLandmark} · {scenario.lga}
                 </p>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                <p className="mt-0.5 text-xs text-slate-600 leading-snug">
                   {scenario.accessNote}
                 </p>
                 <a
                   href="https://postcode.gov.ng"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E3A8A] hover:underline"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E3A8A] hover:underline"
                 >
-                  Verify parcel on postcode.gov.ng
+                  Verify on postcode.gov.ng
                   <ExternalLink className="w-3 h-3" aria-hidden="true" />
                 </a>
               </div>
             </div>
           </div>
 
-          {/* Stage 4: Mock Responder SMS Card + Two-Way Citizen Guidance */}
-          <div
-            className={`grid grid-cols-1 lg:grid-cols-12 gap-5 transition-all duration-200 ${
-              revealedStage >= 4 && !isResolvingLive
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-25 translate-y-1'
-            }`}
-          >
-            {/* Responder SMS Dispatch */}
-            <div className="lg:col-span-7 rounded-xl bg-[#0F172A] text-white p-5 flex flex-col justify-between gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                  <Radio className="w-4 h-4 text-[#DC2626]" aria-hidden="true" />
-                  <span>4. Mock Responder SMS Dispatch</span>
+          {/* Interactive Google Map + Stage 4 Dispatch Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-7">
+              {hasMapsKey ? (
+                <GoogleDispatchMap
+                  scenario={scenario}
+                  onMapPinDrop={handleMapPinDrop}
+                  onRouteComputed={handleRouteComputed}
+                />
+              ) : (
+                <div className="h-[340px] rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-6 text-xs text-slate-600">
+                  Google Maps API key not configured in environment.
                 </div>
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-emerald-400 tabular-nums">
-                  <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                  ETA {scenario.etaMinutes} min
-                </span>
-              </div>
-
-              <pre className="font-mono text-xs text-slate-100 leading-relaxed whitespace-pre-wrap bg-slate-900/80 border border-slate-700/70 rounded-lg p-4">
-                {scenario.responderSms}
-              </pre>
-
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">
-                  Delivered via SMS + WhatsApp Responder Gateway
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopySms}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-800 border border-slate-700 rounded-md hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
-                >
-                  {copiedSms ? (
-                    <>
-                      <Check
-                        className="w-3.5 h-3.5 text-emerald-400"
-                        aria-hidden="true"
-                      />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      Copy SMS
-                    </>
-                  )}
-                </button>
-              </div>
+              )}
             </div>
 
-            {/* Two-Way Caller First-Aid Reply */}
-            <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-5 flex flex-col justify-between gap-3">
-              <div>
+            <div
+              className={`lg:col-span-5 flex flex-col gap-4 transition-all duration-200 ${
+                revealedStage >= 4 && !isResolvingLive
+                  ? 'opacity-100'
+                  : 'opacity-25'
+              }`}
+            >
+              {/* Responder CAD SMS */}
+              <div className="flex-1 rounded-xl bg-[#0F172A] text-white p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+                    <Radio
+                      className="w-3.5 h-3.5 text-[#DC2626]"
+                      aria-hidden="true"
+                    />
+                    4. Responder CAD SMS
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-mono text-emerald-400 tabular-nums">
+                    <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                    ETA {scenario.etaMinutes}m
+                  </span>
+                </div>
+
+                <pre className="font-mono text-[11px] text-slate-100 leading-relaxed whitespace-pre-wrap bg-slate-900/80 border border-slate-700/70 rounded-lg p-3">
+                  {scenario.responderSms}
+                </pre>
+
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCopySms}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-800 border border-slate-700 rounded-md hover:bg-slate-700 transition-colors"
+                  >
+                    {copiedSms ? (
+                      <>
+                        <Check
+                          className="w-3.5 h-3.5 text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        Copy SMS
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Caller First-Aid Reply */}
+              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A]">
                     <MessageSquare
                       className="w-3.5 h-3.5 text-[#059669]"
                       aria-hidden="true"
                     />
-                    Two-Way Caller First-Aid Guidance
+                    Caller First-Aid Auto-Reply
                   </span>
                   <span className="font-mono text-[11px] text-slate-500">
-                    Auto-Reply
+                    SMS
                   </span>
                 </div>
-                <p className="mt-3 text-sm text-[#0F172A] leading-relaxed bg-white border border-slate-200 rounded-lg p-4">
+                <p className="text-xs sm:text-sm text-[#0F172A] leading-snug bg-white border border-slate-200 rounded-lg p-3">
                   “{scenario.callerFirstAid}”
                 </p>
               </div>
-              <p className="text-[11px] text-slate-500">
-                Sent immediately to the caller’s phone while units navigate to{' '}
-                <span className="font-mono text-slate-700">
-                  {scenario.postcode}
-                </span>
-                .
-              </p>
             </div>
           </div>
         </div>

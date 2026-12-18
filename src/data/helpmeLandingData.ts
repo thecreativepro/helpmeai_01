@@ -9,12 +9,19 @@ export interface SimulatorScenario {
   incidentType: string;
   postcode: string;
   nipostSixDigit?: string;
+  plusCode?: string;
+  formattedAddress?: string;
+  placeId?: string;
   resolutionSource?: string;
   lga: string;
   coordinates: string;
+  lat: number;
+  lng: number;
   polygonLandmark: string;
   accessNote: string;
   matchedUnit: string;
+  unitLat: number;
+  unitLng: number;
   etaMinutes: number;
   distanceKm: number;
   responderSms: string;
@@ -25,83 +32,98 @@ export const SIMULATOR_SCENARIOS: SimulatorScenario[] = [
   {
     id: 'tanke-maternal',
     tabTitle: 'Tanke Maternal Trauma',
-    channelLabel: 'Pidgin Voice Note · 00:09',
-    languageTag: 'Nigerian Pidgin → Clinical English',
+    channelLabel: 'Pidgin Voice · 00:09',
+    languageTag: 'Pidgin → Clinical English',
     rawInput:
       '“Abeg help us! Okada jam pregnant woman near Tanke Tipper Garage, she dey bleed plenty!”',
     translatedSummary:
-      'Commercial motorcycle collision involving a pregnant patient near Tanke Tipper Garage junction with active obstetric hemorrhage.',
+      'Pregnant patient struck by motorcycle near Tanke Tipper Garage with active bleeding.',
     severity: 'CRITICAL',
     incidentType: 'Maternal Trauma & Hemorrhage',
     postcode: 'KW 07 A09 DB 09',
     nipostSixDigit: '240103',
-    resolutionSource: 'NIPOST District 240103',
+    plusCode: 'FJHR+RF Ilorin',
+    resolutionSource: 'Google Maps + NIPOST 240103',
     lga: 'Ilorin South LGA',
     coordinates: '8.4796° N, 4.6112° E',
-    polygonLandmark: 'Tanke Tipper Garage Junction · University Rd Corridor',
+    lat: 8.4796,
+    lng: 4.6112,
+    polygonLandmark: 'Tanke Tipper Garage · University Rd',
     accessNote:
-      'Avoid inner market stall lane; stage ambulance on outer eastbound University Road shoulder.',
-    matchedUnit: 'UITH Trauma & Obstetric Team',
-    etaMinutes: 9,
-    distanceKm: 3.8,
+      'Bypass market lane; stage ambulance on eastbound University Rd shoulder.',
+    matchedUnit: 'Tanke Ambulance Bay → UITH',
+    unitLat: 8.4805,
+    unitLng: 4.605,
+    etaMinutes: 4,
+    distanceKm: 0.7,
     responderSms:
-      'HELPME-CAD [CRITICAL] MATERNAL TRAUMA | DIGITAL: KW 07 A09 DB 09 | NIPOST: 240103 (8.4796N, 4.6112E) | Tanke Tipper Garage, Ilorin South. 1x pregnant female, post-RTA hemorrhage. ACCESS: Stage on outer University Rd eastbound lane. UITH Trauma Bay alerted. ETA 9m.',
+      'HELPME-CAD [CRITICAL] MATERNAL TRAUMA | KW 07 A09 DB 09 | NIPOST 240103 (8.4796N, 4.6112E) | Tanke Tipper Garage, Ilorin South. ACCESS: Stage on eastbound University Rd. Unit: Tanke Amb -> UITH. ETA 4m.',
     callerFirstAid:
-      'Ambulance from UITH is 9 minutes away. Do not carry her up. Help her lie on her left side, keep her warm, and press a clean cloth gently against any external bleeding.',
+      'Unit is 4 mins away. Do not lift her. Lay her on her left side and press a clean cloth gently on bleeding.',
   },
   {
     id: 'sabo-fire',
     tabTitle: 'Sabo Line Fire Outbreak',
     channelLabel: 'Yoruba / English WhatsApp',
-    languageTag: 'Yoruba + English → Clinical English',
+    languageTag: 'Yoruba → Clinical English',
     rawInput:
       '“E gba wa o! Ina ti gba residential compound behind Sabo Line market, heavy smoke everywhere!”',
     translatedSummary:
-      'Active structural fire inside a densely built residential compound immediately behind Sabo Line market with heavy smoke inhalation risk.',
+      'Active residential compound fire behind Sabo Line market with heavy smoke.',
     severity: 'CRITICAL',
-    incidentType: 'Structural Fire & Smoke Hazard',
+    incidentType: 'Structural Fire',
     postcode: 'KW 06 B14 EC 04',
     nipostSixDigit: '240223',
-    resolutionSource: 'NIPOST District 240223',
+    plusCode: 'FHX9+XC Ilorin',
+    resolutionSource: 'Google Maps + NIPOST 240223',
     lga: 'Ilorin East LGA',
     coordinates: '8.4974° N, 4.5685° E',
-    polygonLandmark: 'Residential Compound · Rear of Sabo Line Market',
+    lat: 8.4974,
+    lng: 4.5685,
+    polygonLandmark: 'Rear of Sabo Line Market',
     accessNote:
-      'Narrow residential alley (2.4m width); primary fire pumper must stage on Maraba–Sabo arterial and deploy 60m hose extension.',
-    matchedUnit: 'Kwara State Fire Service HQ (Pumper 02)',
+      'Narrow 2.4m alley; stage tanker on Maraba–Sabo road with 60m hose line.',
+    matchedUnit: 'Kwara State Fire Service HQ',
+    unitLat: 8.491,
+    unitLng: 4.5535,
     etaMinutes: 6,
-    distanceKm: 2.1,
+    distanceKm: 1.8,
     responderSms:
-      'HELPME-CAD [CRITICAL] STRUCTURE FIRE | DIGITAL: KW 06 B14 EC 04 | NIPOST: 240223 (8.4974N, 4.5685E) | Behind Sabo Line Market, Ilorin East. Heavy smoke. ACCESS: Stage tanker on Maraba–Sabo arterial; 60m hose line required for inner compound. ETA 6m.',
+      'HELPME-CAD [CRITICAL] STRUCTURE FIRE | KW 06 B14 EC 04 | NIPOST 240223 (8.4974N, 4.5685E) | Behind Sabo Line Market, Ilorin East. ACCESS: Stage on Maraba-Sabo road; 60m hose needed. ETA 6m.',
     callerFirstAid:
-      'Kwara Fire Service is 6 minutes away. Evacuate everyone outside immediately, stay low below smoke level, cover nose/mouth with wet cloth, and do not re-enter.',
+      'Fire Service is 6 mins away. Evacuate everyone outdoors, stay low under smoke, and do not re-enter.',
   },
   {
     id: 'post-office-rta',
     tabTitle: 'Post Office Flyover RTA',
-    channelLabel: 'SMS / USSD Fallback',
-    languageTag: 'English SMS → Verified Dispatch',
+    channelLabel: 'SMS / USSD',
+    languageTag: 'English SMS → Dispatch',
     rawInput:
       '“Multiple car crash on Post Office flyover heading toward Challenge, two people trapped inside.”',
     translatedSummary:
-      'Multi-vehicle road traffic collision on the southbound ramp of Post Office flyover toward Challenge with two occupants requiring extrication.',
+      'Multi-car crash on Post Office flyover southbound ramp with two trapped occupants.',
     severity: 'URGENT',
     incidentType: 'Multi-Vehicle RTA & Extrication',
     postcode: 'KW 08 C03 WA 12',
     nipostSixDigit: '240001',
-    resolutionSource: 'NIPOST District 240001',
+    plusCode: 'FGVX+7W Ilorin',
+    resolutionSource: 'Google Maps + NIPOST 240001',
     lga: 'Ilorin West LGA',
     coordinates: '8.4932° N, 4.5498° E',
-    polygonLandmark: 'Post Office Flyover · Challenge Southbound Ramp',
+    lat: 8.4932,
+    lng: 4.5498,
+    polygonLandmark: 'Post Office Flyover · Challenge Ramp',
     accessNote:
-      'Elevated concrete span; dispatch rescue unit via Ahmadu Bello Way contra-flow approach to bypass southbound tailback.',
-    matchedUnit: 'General Hospital Ilorin ALS + Rescue Unit',
+      'Elevated span; use Ahmadu Bello Way contra-flow lane to bypass traffic.',
+    matchedUnit: 'General Hospital Ilorin ALS + Rescue',
+    unitLat: 8.4852,
+    unitLng: 4.5315,
     etaMinutes: 7,
-    distanceKm: 2.4,
+    distanceKm: 2.2,
     responderSms:
-      'HELPME-CAD [URGENT] RTA ENTRAPMENT | DIGITAL: KW 08 C03 WA 12 | NIPOST: 240001 (8.4932N, 4.5498E) | Post Office Flyover -> Challenge, Ilorin West. 2x trapped casualties. ACCESS: Approach via Ahmadu Bello Way contra-flow lane. General Hospital ER prepped. ETA 7m.',
+      'HELPME-CAD [URGENT] RTA ENTRAPMENT | KW 08 C03 WA 12 | NIPOST 240001 (8.4932N, 4.5498E) | Post Office Flyover, Ilorin West. 2 trapped. ACCESS: Ahmadu Bello contra-flow. ETA 7m.',
     callerFirstAid:
-      'Rescue unit and ambulance are 7 minutes away. Keep hazard lights on, switch off vehicle ignitions if safe, and do not pull trapped passengers from seats to avoid spinal injury.',
+      'Rescue team is 7 mins away. Keep hazards on, turn off ignitions if safe, and do not pull trapped passengers.',
   },
 ];
 
@@ -109,53 +131,53 @@ export const PROBLEM_PILLARS = [
   {
     index: '01',
     metric: '10–20 min',
-    metricCaption: 'lost hunting landmarks',
+    metricCaption: 'lost locating gates',
     title: 'Address Ambiguity',
     description:
-      'Informal descriptions like “after the yellow kiosk” force ambulance drivers into repeated phone loops while hunting for the right compound.',
+      'Vague landmarks force ambulance crews into repeated callback loops.',
   },
   {
     index: '02',
     metric: '3+ languages',
-    metricCaption: 'across low-bandwidth channels',
-    title: 'Language & Data Barriers',
+    metricCaption: 'on 2G / voice notes',
+    title: 'Language Barriers',
     description:
-      'Distressed callers naturally speak Yoruba, Nigerian Pidgin, or local dialects—often over 2G voice calls, WhatsApp voice notes, or USSD.',
+      'Callers speak Yoruba, Pidgin, or local dialects on low-bandwidth lines.',
   },
   {
     index: '03',
     metric: '0 visibility',
-    metricCaption: 'into hospital readiness',
+    metricCaption: 'into bed readiness',
     title: 'Blind Referrals',
     description:
-      'Responders transport trauma and maternal patients without knowing which receiving facility has open trauma beds, oxygen, or surgical cover.',
+      'Units arrive without pre-alerting trauma bays, oxygen, or surgical teams.',
   },
 ];
 
 export const PIPELINE_STEPS = [
   {
     step: '01',
-    title: 'Multilingual Voice Intake',
+    title: 'Voice Intake',
     description:
-      'Accepts panicked English, Yoruba, or Pidgin voice notes, WhatsApp texts, or SMS/USSD fallback without requiring smartphone apps.',
+      'Transcribes Yoruba, Pidgin, or English via voice, WhatsApp, or SMS.',
   },
   {
     step: '02',
-    title: 'Landmark-to-Postcode Lock',
+    title: 'Map + Postcode Lock',
     description:
-      'Maps informal local landmarks directly to NIPOST’s 11-character Digital Building Postcode and verified GPS polygon.',
+      'Pins the exact Google Map parcel and 11-character NIPOST Digital Postcode.',
   },
   {
     step: '03',
-    title: 'Agentic Triage & De-duplication',
+    title: 'Autonomous Triage',
     description:
-      'Scores clinical urgency (Critical, Urgent, Moderate), merges duplicate bystander reports, and checks live hospital capacity.',
+      'Scores severity, filters duplicates, and matches nearest hospital or fire bay.',
   },
   {
     step: '04',
-    title: 'Two-Way Actionable Dispatch',
+    title: 'Two-Way Dispatch',
     description:
-      'Fires structured CAD/SMS briefs to responders with access notes while sending calm, localized first-aid guidance back to the caller.',
+      'Sends CAD/SMS access routes to units and calm first-aid steps to callers.',
   },
 ];
 
@@ -164,24 +186,24 @@ export const PILOT_PHASES = [
     phase: 'Phase 01',
     timeline: 'Days 1–30',
     title: 'Corridor Pilot',
-    scope: 'Tanke – UNILORIN – Post Office Axis',
+    scope: 'Tanke – UNILORIN – Post Office',
     details:
-      'Deploy voice-to-postcode intake along Ilorin’s highest-density student, commuter, and market corridor with real-time response telemetry.',
+      'Launch multilingual voice-to-postcode triage across Ilorin’s busiest corridor.',
   },
   {
     phase: 'Phase 02',
     timeline: 'Days 31–90',
     title: 'Hospital & Fire Sync',
-    scope: 'UITH · General Hospital · Sobi Specialist · Kwara Fire Service',
+    scope: 'UITH · General Hospital · Sobi · Fire HQ',
     details:
-      'Connect emergency bays, surgical readiness boards, and fire pumper staging units directly to automated HELPME AI dispatch briefs.',
+      'Link live trauma bay readiness and fire pumpers directly to dispatch briefs.',
   },
   {
     phase: 'Phase 03',
     timeline: 'Month 4+',
     title: 'Statewide Scale',
-    scope: 'All 16 Kwara LGAs with SMS & USSD Offline Coverage',
+    scope: 'All 16 Kwara LGAs (SMS & USSD)',
     details:
-      'Extend NIPOST digital postcode resolution and multilingual triage to rural and peri-urban LGAs across Kwara North, Central, and South.',
+      'Expand postcode-locked dispatch across Kwara North, Central, and South.',
   },
 ];

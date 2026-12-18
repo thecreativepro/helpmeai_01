@@ -1,0 +1,6 @@
+{
+  "name": "Emerge AI",
+  "description": "Intelligent emergency triage and civic dispatch system anchored to Nigeria's digital alphanumeric postcode system for Ilorin, Kwara State.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

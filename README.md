@@ -17,7 +17,7 @@
 - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@vis.gl/react-google-maps`
 - **Backend (Dual Runtime):**
   - **Local / Node:** Express (`server.ts`) on port `3000`
-  - **Cloudflare Hosting:** Cloudflare Workers + Static Assets (`worker.ts` + `wrangler.jsonc`) sharing `src/lib/dispatchService.ts`
+
 - **AI & Maps:** `@google/genai`, Google Maps Platform (Maps JS, Places New, Routes, Geocoding v4), OpenStreetMap Nominatim fallback
 
 ---
@@ -50,31 +50,5 @@ npm run build
 
 ---
 
-## Hosting on Cloudflare (Workers + Static Assets)
 
-This project is pre-configured for **Cloudflare Workers with Static Assets** (`wrangler.jsonc` + `worker.ts`).
 
-### Option A: Deploy via CLI (Wrangler)
-
-1. Authenticate with Cloudflare:
-   ```bash
-   npx wrangler login
-   ```
-2. Set runtime secrets on Cloudflare:
-   ```bash
-   npx wrangler secret put GEMINI_API_KEY
-   npx wrangler secret put VITE_GOOGLE_MAPS_API_KEY
-   ```
-3. Build with `VITE_GOOGLE_MAPS_API_KEY` and deploy:
-   ```bash
-   VITE_GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_API_KEY" npm run deploy:cloudflare
-   ```
-
-### Option B: Automatic Git Deploy via Cloudflare Dashboard
-
-1. Push this repository to GitHub/GitLab.
-2. In the Cloudflare Dashboard, go to **Compute (Workers) → Create → Workers → Connect to Git**.
-3. Configure:
-   - **Build command:** `npm run build`
-   - **Deploy command:** `npx wrangler deploy`
-4. Add `VITE_GOOGLE_MAPS_API_KEY` (as both a **Build variable** and **Runtime secret**) and `GEMINI_API_KEY` (as a **Runtime secret**), then add your `*.workers.dev` or custom domain to your Google Maps API key HTTP referrer restrictions.

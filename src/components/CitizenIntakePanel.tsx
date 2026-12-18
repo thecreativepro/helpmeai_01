@@ -444,7 +444,7 @@ export const CitizenIntakePanel: React.FC<CitizenIntakePanelProps> = ({
               <option value="">Select or type postcode below...</option>
               {ILORIN_POSTCODES.map((rec) => (
                 <option key={rec.postcode} value={rec.postcode}>
-                  {rec.postcode} — {rec.zoneName} ({rec.lga})
+                  {rec.digitalPostcode} ({rec.postcode}) | {rec.zoneName}, {rec.lga}
                 </option>
               ))}
             </select>
@@ -494,10 +494,10 @@ export const CitizenIntakePanel: React.FC<CitizenIntakePanelProps> = ({
         <button
           type="submit"
           disabled={!canSubmit}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] active:scale-[0.98] transition-surface disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Send className="w-4 h-4" aria-hidden="true" />
-          {isLoading ? 'Running Gemini Triage Pipeline...' : 'Run Autonomous Triage'}
+          {isLoading ? 'Running Autonomous Triage Pipeline...' : 'Run Autonomous Triage'}
         </button>
       </form>
 

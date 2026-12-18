@@ -32,6 +32,8 @@ export const PostcodeDirectoryView: React.FC<PostcodeDirectoryViewProps> = ({
       if (!q) return true;
       return (
         rec.postcode.toLowerCase().includes(q) ||
+        rec.digitalPostcode.toLowerCase().includes(q) ||
+        rec.nipostSixDigit.toLowerCase().includes(q) ||
         rec.zoneName.toLowerCase().includes(q) ||
         rec.landmark.toLowerCase().includes(q) ||
         rec.roadCorridor.toLowerCase().includes(q)
@@ -93,7 +95,7 @@ export const PostcodeDirectoryView: React.FC<PostcodeDirectoryViewProps> = ({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-              <th className="py-3 px-5">NIPOST Postcode</th>
+              <th className="py-3 px-5">Digital & NIPOST Code</th>
               <th className="py-3 px-4">Zone & Landmark</th>
               <th className="py-3 px-4">LGA</th>
               <th className="py-3 px-4">Coordinates</th>
@@ -104,8 +106,13 @@ export const PostcodeDirectoryView: React.FC<PostcodeDirectoryViewProps> = ({
           <tbody className="divide-y divide-slate-200 text-xs">
             {filtered.map((rec) => (
               <tr key={rec.postcode} className="hover:bg-slate-50">
-                <td className="py-3.5 px-5 font-mono font-semibold text-[#1E3A8A] whitespace-nowrap">
-                  {rec.postcode}
+                <td className="py-3.5 px-5 font-mono whitespace-nowrap">
+                  <p className="font-semibold text-[#059669]">
+                    {rec.digitalPostcode}
+                  </p>
+                  <p className="text-[11px] text-[#1E3A8A] mt-0.5">
+                    {rec.postcode} · {rec.nipostSixDigit}
+                  </p>
                 </td>
                 <td className="py-3.5 px-4">
                   <p className="font-semibold text-slate-900">{rec.zoneName}</p>
@@ -362,8 +369,14 @@ export const IncidentHistoryView: React.FC<IncidentHistoryViewProps> = ({
                       {entry.step1_intake.englishTranslation}
                     </p>
                   </td>
-                  <td className="py-3.5 px-4 font-mono text-[#1E3A8A] whitespace-nowrap">
-                    {entry.step3_spatialLock.matchedPostcode}
+                  <td className="py-3.5 px-4 font-mono whitespace-nowrap">
+                    <p className="font-semibold text-[#059669]">
+                      {entry.step3_spatialLock.digitalPostcode ||
+                        entry.step3_spatialLock.matchedPostcode}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {entry.step3_spatialLock.matchedPostcode}
+                    </p>
                   </td>
                   <td className="py-3.5 px-4 text-slate-800 whitespace-nowrap">
                     {entry.step4_dispatch.primaryUnitName}

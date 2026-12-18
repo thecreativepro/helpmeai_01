@@ -52,6 +52,8 @@ const ZONE_LABEL_OFFSETS: Record<string, { dx: number; dy: number; anchor?: 'sta
   '240102-KW-ILR-095': { dx: 10, dy: 13, anchor: 'start' }, // GRA
   '240212-KW-ILR-204': { dx: -10, dy: -8, anchor: 'end' }, // Sobi
   '240101-KW-ILR-003': { dx: -10, dy: -8, anchor: 'end' }, // Oja Oba
+  '240243-KW-ILR-076': { dx: 9, dy: 14, anchor: 'start' }, // Adewole Estate
+  '240103-KW-ILR-142': { dx: 9, dy: 14, anchor: 'start' }, // Gaa Akanbi
 };
 
 export const IlorinZoneMap: React.FC<IlorinZoneMapProps> = ({
@@ -96,10 +98,12 @@ export const IlorinZoneMap: React.FC<IlorinZoneMapProps> = ({
     const pOjaOba = project(8.5015, 4.5412);
     const pGenHosp = project(8.4852, 4.5315);
     const pUith = project(8.5062, 4.6420);
+    const pAdewole = project(8.4738, 4.5245);
+    const pGaaAkanbi = project(8.4694, 4.5882);
 
     return {
       universityRd: `M ${pChallenge.x} ${pChallenge.y} L ${pGRA.x} ${pGRA.y} L ${pTanke.x} ${pTanke.y} L ${pTipper.x} ${pTipper.y} L ${pUnilorin.x} ${pUnilorin.y}`,
-      centralAxis: `M ${pGenHosp.x} ${pGenHosp.y} L ${pTaiwo.x} ${pTaiwo.y} L ${pPost.x} ${pPost.y} L ${pChallenge.x} ${pChallenge.y}`,
+      centralAxis: `M ${pAdewole.x} ${pAdewole.y} L ${pGenHosp.x} ${pGenHosp.y} L ${pTaiwo.x} ${pTaiwo.y} L ${pPost.x} ${pPost.y} L ${pChallenge.x} ${pChallenge.y} L ${pGaaAkanbi.x} ${pGaaAkanbi.y}`,
       sobiAxis: `M ${pPost.x} ${pPost.y} L ${pSabo.x} ${pSabo.y} M ${pOjaOba.x} ${pOjaOba.y} L ${pPost.x} ${pPost.y} M ${pPost.x} ${pPost.y} L ${pSobi.x} ${pSobi.y}`,
       uithSpur: `M ${pTipper.x} ${pTipper.y} L ${pUith.x} ${pUith.y}`,
     };
@@ -250,6 +254,7 @@ export const IlorinZoneMap: React.FC<IlorinZoneMapProps> = ({
                 stroke={severityColor}
                 strokeWidth="2.5"
                 strokeDasharray="6 4"
+                className="dispatch-route-flow"
               />
               {/* Midpoint ETA chip inside SVG */}
               <g
@@ -440,6 +445,12 @@ export const IlorinZoneMap: React.FC<IlorinZoneMapProps> = ({
                   />
                   <span className="font-semibold text-slate-900">
                     {activeInspector.record.zoneName}
+                  </span>
+                  <span className="text-slate-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono text-[#059669] font-semibold">
+                    {activeInspector.record.digitalPostcode}
                   </span>
                   <span className="text-slate-300" aria-hidden="true">
                     ·

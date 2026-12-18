@@ -54,12 +54,32 @@ async function createServer() {
     res.json({ assets: listAssets() });
   });
 
+  app.post('/api/assets', (_req, res) => {
+    res.json({ assets: resetAssets() });
+  });
+
   app.post('/api/assets/reset', (_req, res) => {
     res.json({ assets: resetAssets() });
   });
 
   app.get('/api/incidents', (_req, res) => {
     res.json({ incidents: listIncidents() });
+  });
+
+  app.post('/api/incidents', (req, res) => {
+    const { incidentId, unitId } = (req.body ?? {}) as {
+      incidentId?: string;
+      unitId?: string;
+    };
+    if (!incidentId) {
+      return res.status(400).json({ error: 'Missing incidentId' });
+    }
+    const updated = confirmIncidentDispatch(incidentId, unitId);
+    return res.json({
+      ok: true,
+      incident: updated.incident,
+      assets: updated.assets,
+    });
   });
 
   app.post('/api/incidents/:incidentId/dispatch', (req, res) => {
@@ -209,7 +229,7 @@ async function createServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('/{*splat}', (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

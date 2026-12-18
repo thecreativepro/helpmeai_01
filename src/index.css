@@ -5,11 +5,54 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+:root {
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-ink: #0F172A;
+  --color-ink-muted: #475569;
+  --color-civic: #1E3A8A;
+  --color-critical: #DC2626;
+  --color-verified: #059669;
+  --color-urgent: #D97706;
+
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-stagger: 40ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    caret-color: var(--color-civic);
+    scrollbar-color: #CBD5E1 transparent;
+    scrollbar-width: thin;
+  }
+
+  ::selection {
+    background-color: #DBEAFE;
     color: #0F172A;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a, button, input, select, textarea {
+    outline-color: var(--color-civic);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-civic);
+    outline-offset: 2px;
   }
 
   .tabular-nums {
@@ -17,10 +60,54 @@
   }
 }
 
+.transition-surface {
+  transition-property: background-color, border-color, color, box-shadow, opacity;
+  transition-duration: var(--duration-quick);
+  transition-timing-function: var(--ease-smooth-out);
+}
+
+.transition-stage {
+  transition-property: opacity, transform;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-smooth-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift {
+    transition-property: transform, border-color, box-shadow;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-smooth-out);
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes route-dash-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dispatch-route-flow {
+    animation: route-dash-flow 1.1s linear infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .hover-lift:hover {
+    transform: none;
+  }
+  .dispatch-route-flow {
+    animation: none;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 120ms !important;
   }
 }

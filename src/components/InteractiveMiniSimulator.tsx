@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
   Copy,
   Crosshair,
@@ -26,6 +27,7 @@ interface InteractiveMiniSimulatorProps {
   replayTrigger: number;
   onSelectScenario: (id: SimulatorScenario['id']) => void;
   onReplay: () => void;
+  onOpenInConsole: (scenario: SimulatorScenario) => void;
 }
 
 function buildLocalFallbackScenario(inputText: string): SimulatorScenario {
@@ -165,7 +167,13 @@ interface SpeechRecognitionLike {
 
 export const InteractiveMiniSimulator: React.FC<
   InteractiveMiniSimulatorProps
-> = ({ activeScenarioId, replayTrigger, onSelectScenario, onReplay }) => {
+> = ({
+  activeScenarioId,
+  replayTrigger,
+  onSelectScenario,
+  onReplay,
+  onOpenInConsole,
+}) => {
   const [revealedStage, setRevealedStage] = useState<number>(4);
   const [copiedSms, setCopiedSms] = useState(false);
   const [customInput, setCustomInput] = useState('');
@@ -379,7 +387,7 @@ export const InteractiveMiniSimulator: React.FC<
       recognition.onerror = () => {
         setIsListening(false);
         setVoiceNoteStatus(
-          'Microphone permission blocked or unavailable—type any Kwara report below.'
+          'Microphone permission is blocked or unavailable. Type any Kwara report below.'
         );
       };
       recognition.start();
@@ -388,7 +396,7 @@ export const InteractiveMiniSimulator: React.FC<
     } catch {
       setIsListening(false);
       setVoiceNoteStatus(
-        'Could not start microphone—type any Kwara report below.'
+        'Could not start the microphone. Type any Kwara report below.'
       );
     }
   };
@@ -431,13 +439,7 @@ export const InteractiveMiniSimulator: React.FC<
       <div className="max-w-7xl mx-auto px-6 py-16 lg:py-24">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide">
-              Interactive Dispatch Mini-Simulator
-            </p>
-            <h2
-              className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]"
-              style={{ textWrap: 'balance' }}
-            >
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
               Watch a Kwara emergency resolve in real time.
             </h2>
             <p className="mt-2.5 text-sm sm:text-base text-slate-600 leading-relaxed">
@@ -448,23 +450,33 @@ export const InteractiveMiniSimulator: React.FC<
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (customScenario && customInput.trim()) {
-                void resolveRealtimePostcode({ reportText: customInput.trim() });
-              } else {
-                onReplay();
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0F172A] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-          >
-            <RotateCcw
-              className={`w-3.5 h-3.5 ${isAnimating ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            {isAnimating ? 'Resolving Live...' : 'Replay Pipeline'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenInConsole(scenario)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] active:scale-[0.98] transition-surface whitespace-nowrap shrink-0"
+            >
+              Hand Off to Command Console
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (customScenario && customInput.trim()) {
+                  void resolveRealtimePostcode({ reportText: customInput.trim() });
+                } else {
+                  onReplay();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0F172A] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 active:scale-[0.98] transition-surface whitespace-nowrap shrink-0"
+            >
+              <RotateCcw
+                className={`w-3.5 h-3.5 ${isAnimating ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {isAnimating ? 'Resolving Live...' : 'Replay Pipeline'}
+            </button>
+          </div>
         </div>
 
         {/* 3 Scenario Selector Tabs */}
@@ -601,7 +613,7 @@ export const InteractiveMiniSimulator: React.FC<
               return (
                 <div
                   key={stage.step}
-                  className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-all duration-200 flex items-center justify-between ${
+                  className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-surface flex items-center justify-between ${
                     active
                       ? 'bg-[#0F172A] text-white border-[#0F172A]'
                       : 'bg-slate-50 text-slate-400 border-slate-200'
@@ -620,7 +632,7 @@ export const InteractiveMiniSimulator: React.FC<
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Stage 1: Transcription & Translation */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-stage ${
                 revealedStage >= 1
                   ? 'opacity-100 translate-y-0'
                   : 'opacity-30 translate-y-1'
@@ -650,7 +662,7 @@ export const InteractiveMiniSimulator: React.FC<
 
             {/* Stage 2: Severity Classification */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-stage ${
                 revealedStage >= 2
                   ? 'opacity-100 translate-y-0'
                   : 'opacity-25 translate-y-1'
@@ -697,7 +709,7 @@ export const InteractiveMiniSimulator: React.FC<
 
             {/* Stage 3: Real-Time Resolved Postcode */}
             <div
-              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+              className={`p-5 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-stage ${
                 revealedStage >= 3 || isResolvingLive
                   ? 'opacity-100 translate-y-0'
                   : 'opacity-25 translate-y-1'
@@ -748,7 +760,7 @@ export const InteractiveMiniSimulator: React.FC<
 
           {/* Stage 4: Mock Responder SMS Card + Two-Way Citizen Guidance */}
           <div
-            className={`grid grid-cols-1 lg:grid-cols-12 gap-5 transition-all duration-200 ${
+            className={`grid grid-cols-1 lg:grid-cols-12 gap-5 transition-stage ${
               revealedStage >= 4 && !isResolvingLive
                 ? 'opacity-100 translate-y-0'
                 : 'opacity-25 translate-y-1'

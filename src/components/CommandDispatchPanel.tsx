@@ -122,7 +122,14 @@ export const CommandDispatchPanel: React.FC<CommandDispatchPanelProps> = ({
                 <span className="text-slate-300" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-xs font-mono text-slate-700 font-medium">
+                <span className="text-xs font-mono text-[#059669] font-semibold">
+                  {triageResult.step3_spatialLock.digitalPostcode ||
+                    triageResult.step3_spatialLock.matchedPostcode}
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-xs font-mono text-slate-600">
                   {triageResult.step3_spatialLock.matchedPostcode}
                 </span>
                 <span className="text-slate-300" aria-hidden="true">
@@ -151,11 +158,11 @@ export const CommandDispatchPanel: React.FC<CommandDispatchPanelProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
-              Command & Dispatch Center — Ilorin Metro Grid
+              Command & Dispatch Center: Ilorin Metro Grid
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Autonomous 4-step Gemini triage anchored to NIPOST digital
-              postcodes across Ilorin South, West, and East.
+              Autonomous 4-step triage anchored to NIPOST digital postcodes
+              across Ilorin South, West, and East.
             </p>
           </div>
           {!isLoading && (
@@ -282,13 +289,15 @@ export const CommandDispatchPanel: React.FC<CommandDispatchPanelProps> = ({
                     <MapPin className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
                     03. Postcode & Spatial Lock
                   </span>
-                  <span className="text-[11px] font-mono text-[#1E3A8A] font-semibold">
-                    {triageResult.step3_spatialLock.matchedPostcode}
+                  <span className="text-[11px] font-mono text-[#059669] font-semibold">
+                    {triageResult.step3_spatialLock.digitalPostcode ||
+                      triageResult.step3_spatialLock.matchedPostcode}
                   </span>
                 </div>
                 <div className="text-xs font-mono text-slate-700 tabular-nums">
                   {triageResult.step3_spatialLock.zoneName} ·{' '}
-                  {triageResult.step3_spatialLock.lga} ·{' '}
+                  {triageResult.step3_spatialLock.lga} · NIPOST{' '}
+                  {triageResult.step3_spatialLock.nipostSixDigit || '240103'} ·{' '}
                   {triageResult.step3_spatialLock.latitude.toFixed(4)}°N,{' '}
                   {triageResult.step3_spatialLock.longitude.toFixed(4)}°E
                 </div>
@@ -443,10 +452,10 @@ export const CommandDispatchPanel: React.FC<CommandDispatchPanelProps> = ({
             Ready for Incoming Emergency Signal
           </h3>
           <p className="mt-1.5 text-xs text-slate-600 leading-relaxed max-w-2xl">
-            Submit a voice note, WhatsApp/SMS message, or NIPOST digital postcode
-            from the intake panel on the left—or click one of the four Ilorin
-            demo scenarios—to watch Gemini AI translate, classify urgency,
-            lock coordinates, and route the nearest emergency unit.
+            Submit a voice note, WhatsApp or SMS message, or NIPOST digital
+            postcode from the intake panel on the left, or click one of the four
+            Ilorin demo scenarios to watch HELPME AI translate, classify
+            urgency, lock coordinates, and route the nearest emergency unit.
           </p>
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">

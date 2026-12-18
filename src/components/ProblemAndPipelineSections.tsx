@@ -82,18 +82,12 @@ export const ProblemAndPipelineSections: React.FC = () => {
       <section className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold text-[#DC2626] tracking-wide">
-              The Last-100-Meters Failure
-            </p>
-            <h2
-              className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]"
-              style={{ textWrap: 'balance' }}
-            >
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
               Why emergency minutes vanish between the call and the compound gate.
             </h2>
             <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
               In fast-growing Nigerian cities like Ilorin, ambulances rarely fail
-              from lack of willingness—they stall on informal addresses, language
+              from lack of willingness. They stall on informal addresses, language
               friction, and uncoordinated hospital handoffs.
             </p>
           </div>
@@ -104,7 +98,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
               return (
                 <article
                   key={item.index}
-                  className="rounded-xl bg-[#F8FAFC] border border-slate-200 overflow-hidden flex flex-col"
+                  className="rounded-xl bg-[#F8FAFC] border border-slate-200 overflow-hidden flex flex-col hover-lift"
                 >
                   <div className="aspect-[4/3] bg-slate-200 overflow-hidden">
                     <SafeImage
@@ -147,13 +141,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
         <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#1E3A8A] tracking-wide">
-                4-Step Autonomous Agent Pipeline
-              </p>
-              <h2
-                className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]"
-                style={{ textWrap: 'balance' }}
-              >
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
                 From panicked voice note to locked dispatch in under 30 seconds.
               </h2>
             </div>
@@ -209,14 +197,8 @@ export const ProblemAndPipelineSections: React.FC = () => {
         <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#059669] tracking-wide">
-                The Nigeria Digital Postcode Advantage
-              </p>
-              <h2
-                className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]"
-                style={{ textWrap: 'balance' }}
-              >
-                Before vs. With HELPME AI across the Ilorin rescue chain.
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
+                Before vs. with HELPME AI across the Ilorin rescue chain.
               </h2>
             </div>
 
@@ -248,25 +230,25 @@ export const ProblemAndPipelineSections: React.FC = () => {
                 fallbackTitle="Kwara Building-Level Digital Postcode Grid"
                 className="w-full h-full object-cover"
               />
-              {/* Crisp Kwara 11-Character Digital Postcode Parcel Callouts */}
+              {/* Crisp Kwara 11-Character Digital Postcode Parcel Callouts (Ilorin South LGA 07) */}
               <div
                 aria-hidden="true"
                 className="hidden sm:flex absolute top-[32%] left-[38%] items-center gap-1.5 px-2.5 py-1 rounded bg-[#0F172A]/95 text-white border border-emerald-400/70 shadow-sm font-mono text-[11px] font-semibold"
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                KW 02 A09 DB 09
+                KW 07 A09 DB 09
               </div>
               <div
                 aria-hidden="true"
                 className="hidden sm:flex absolute top-[54%] left-[56%] items-center gap-1.5 px-2 py-0.5 rounded bg-white/95 text-[#0F172A] border border-slate-300 shadow-xs font-mono text-[10px] font-semibold"
               >
-                KW 02 A09 DB 14
+                KW 07 A09 DB 14
               </div>
               <div
                 aria-hidden="true"
                 className="hidden sm:flex absolute bottom-[22%] left-[26%] items-center gap-1.5 px-2 py-0.5 rounded bg-white/95 text-[#0F172A] border border-slate-300 shadow-xs font-mono text-[10px] font-semibold"
               >
-                KW 02 A09 DB 04
+                KW 07 A09 DB 04
               </div>
             </div>
             <div className="lg:col-span-5 p-6 lg:p-8 flex flex-col justify-center gap-4 bg-white border-t lg:border-t-0 lg:border-l border-slate-200">
@@ -280,7 +262,7 @@ export const ProblemAndPipelineSections: React.FC = () => {
                 Instead of chasing vague street landmarks, responders receive a
                 verified 11-character NIPOST parcel code like{' '}
                 <span className="font-mono font-semibold text-[#0F172A]">
-                  KW 02 A09 DB 09
+                  KW 07 A09 DB 09
                 </span>{' '}
                 paired with exact turn-by-turn access notes for the final 100
                 meters.

@@ -21,11 +21,11 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
         {/* Left: Bold wordmark with crisp civic location mark */}
         <a
           href="#"
-          className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
+          className="group inline-flex items-center gap-2 text-lg font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
         >
           <span
             aria-hidden="true"
-            className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white flex items-center justify-center shadow-xs"
+            className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white flex items-center justify-center shadow-xs transition-transform duration-200 group-hover:scale-105"
           >
             <MapPin className="w-4 h-4 text-[#DC2626]" />
           </span>
@@ -53,7 +53,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({
           <button
             type="button"
             onClick={onTrySimulator}
-            className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] rounded-lg hover:from-[#1E3A8A] hover:to-[#2563EB] transition-all shadow-xs whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+            className="btn-sheen px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] rounded-lg hover:from-[#1E3A8A] hover:to-[#2563EB] hover:-translate-y-0.5 active:translate-y-0 transition-all shadow-xs whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
           >
             Try Live Simulator
           </button>

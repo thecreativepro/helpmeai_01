@@ -26,6 +26,7 @@ import {
 } from '../data/helpmeLandingData.ts';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions.ts';
 import { GoogleDispatchMap } from './GoogleDispatchMap.tsx';
+import { Reveal } from './Reveal.tsx';
 
 interface InteractiveMiniSimulatorProps {
   activeScenarioId: SimulatorScenario['id'];
@@ -1141,45 +1142,47 @@ export const InteractiveMiniSimulator: React.FC<
           aria-label="Kwara Emergency Scenarios"
           className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3"
         >
-          {SIMULATOR_SCENARIOS.map((item) => {
+          {SIMULATOR_SCENARIOS.map((item, idx) => {
             const isSelected = !customScenario && item.id === scenario.id;
+            const delays: Array<0 | 100 | 200> = [0, 100, 200];
             return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => handleSelectPreset(item.id)}
-                className={`text-left p-3.5 rounded-xl border transition-colors ${
-                  isSelected
-                    ? 'bg-white border-[#0F172A] shadow-xs'
-                    : 'bg-white/75 border-slate-200 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#0F172A]">
-                    {item.tabTitle}
-                  </span>
-                  <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      item.severity === 'CRITICAL'
-                        ? 'text-[#DC2626]'
-                        : 'text-[#D97706]'
-                    }`}
-                  >
-                    {item.severity}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono text-slate-500">
-                    {item.postcode} · {item.nipostSixDigit}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] shrink-0">
-                    <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-                    Run
-                  </span>
-                </div>
-              </button>
+              <Reveal key={item.id} variant="fade-up" delay={delays[idx] ?? 0}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => handleSelectPreset(item.id)}
+                  className={`w-full text-left p-3.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 ${
+                    isSelected
+                      ? 'bg-white border-[#0F172A] shadow-md ring-1 ring-[#0F172A]/10'
+                      : 'bg-white/80 border-slate-200 hover:bg-white hover:border-slate-300 hover:shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#0F172A]">
+                      {item.tabTitle}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] font-semibold ${
+                        item.severity === 'CRITICAL'
+                          ? 'text-[#DC2626]'
+                          : 'text-[#D97706]'
+                      }`}
+                    >
+                      {item.severity}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-slate-500">
+                      {item.postcode} · {item.nipostSixDigit}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] shrink-0">
+                      <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                      Run
+                    </span>
+                  </div>
+                </button>
+              </Reveal>
             );
           })}
         </div>
@@ -1405,13 +1408,16 @@ export const InteractiveMiniSimulator: React.FC<
         </div>
 
         {/* Main Workspace: Compact Pipeline + Live Google Map */}
-        <div className="mt-4 bg-white/95 backdrop-blur-md border border-white/80 ring-1 ring-slate-900/5 shadow-lg shadow-slate-900/8 rounded-2xl p-5 lg:p-6 flex flex-col gap-5">
+        <Reveal variant="scale-in" delay={100}>
+        <div className="mt-4 bg-white border border-white/80 ring-1 ring-slate-900/5 shadow-lg shadow-slate-900/8 rounded-2xl p-5 lg:p-6 flex flex-col gap-5">
           {/* 3-Card Stage Row: Intake, Triage, Postcode Lock */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Stage 1: Intake & Translation */}
             <div
-              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
-                revealedStage >= 1 ? 'opacity-100' : 'opacity-30'
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transform transition-all duration-500 ease-out ${
+                revealedStage >= 1
+                  ? 'opacity-100 translate-y-0 shadow-xs'
+                  : 'opacity-25 translate-y-3'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -1435,8 +1441,10 @@ export const InteractiveMiniSimulator: React.FC<
 
             {/* Stage 2: Triage */}
             <div
-              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
-                revealedStage >= 2 ? 'opacity-100' : 'opacity-25'
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transform transition-all duration-500 ease-out ${
+                revealedStage >= 2
+                  ? 'opacity-100 translate-y-0 shadow-xs'
+                  : 'opacity-20 translate-y-3'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -1477,10 +1485,10 @@ export const InteractiveMiniSimulator: React.FC<
 
             {/* Stage 3: Postcode Lock */}
             <div
-              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transition-all duration-200 ${
+              className={`p-4 rounded-xl border border-slate-200 bg-[#F8FAFC] transform transition-all duration-500 ease-out ${
                 revealedStage >= 3 || isResolvingLive
-                  ? 'opacity-100'
-                  : 'opacity-25'
+                  ? 'opacity-100 translate-y-0 shadow-xs'
+                  : 'opacity-20 translate-y-3'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -1544,10 +1552,10 @@ export const InteractiveMiniSimulator: React.FC<
             </div>
 
             <div
-              className={`lg:col-span-5 flex flex-col gap-4 transition-all duration-200 ${
+              className={`lg:col-span-5 flex flex-col gap-4 transform transition-all duration-500 ease-out ${
                 revealedStage >= 4 && !isResolvingLive
-                  ? 'opacity-100'
-                  : 'opacity-25'
+                  ? 'opacity-100 translate-x-0'
+                  : 'opacity-20 translate-x-4'
               }`}
             >
               {/* Responder CAD SMS */}
@@ -1630,6 +1638,7 @@ export const InteractiveMiniSimulator: React.FC<
             </div>
           </div>
         </div>
+        </Reveal>
       </div>
     </section>
   );

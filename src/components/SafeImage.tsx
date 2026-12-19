@@ -6,6 +6,7 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  eager?: boolean;
 }
 
 export const SafeImage: React.FC<SafeImageProps> = ({
@@ -13,6 +14,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   alt,
   className = '',
   fallbackTitle,
+  eager = false,
 }) => {
   const [hasError, setHasError] = useState(false);
 
@@ -37,6 +39,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     <img
       src={src}
       alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

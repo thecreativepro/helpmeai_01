@@ -528,7 +528,7 @@ export async function resolveRealtimePostcode(
           'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
           Referer: appReferer,
         },
-        signal: AbortSignal.timeout(2500),
+        signal: AbortSignal.timeout(1800),
       });
 
       if (gRes.status === 429) {
@@ -848,11 +848,11 @@ NIPOST KWARA STATE POSTCODE REFERENCE:
   ];
 
   const modelsToTry = [
-    { model: 'gemini-4-hydrogen', thinkingLevel: 'low' as const },
     { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' as const },
+    { model: 'gemini-4-hydrogen', thinkingLevel: 'low' as const },
   ];
 
-  const attemptTimeoutMs = 12000;
+  const attemptTimeoutMs = 9000;
 
   let rawJsonText = '';
   let lastAiErr: unknown = null;
@@ -963,7 +963,7 @@ NIPOST KWARA STATE POSTCODE REFERENCE:
           'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
           Referer: appReferer,
         },
-        signal: AbortSignal.timeout(2500),
+        signal: AbortSignal.timeout(1800),
       });
 
       if (gRes.status === 429) {
